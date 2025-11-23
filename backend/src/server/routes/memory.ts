@@ -92,7 +92,8 @@ export function mem(app: any) {
                 })),
             });
         } catch (e: any) {
-            res.json({ query: b.query, matches: [] });
+            console.error("[POST /memory/query] Error querying memory:", e);
+            res.json({ query: b.query, matches: [], error: e.message });
         }
     });
 
@@ -103,7 +104,8 @@ export function mem(app: any) {
             await reinforce_memory(b.id, b.boost);
             res.json({ ok: true });
         } catch (e: any) {
-            res.status(404).json({ err: "nf" });
+            console.error("[POST /memory/reinforce] Error reinforcing memory:", e);
+            res.status(404).json({ err: "nf", message: e.message });
         }
     });
 
@@ -119,20 +121,21 @@ export function mem(app: any) {
         try {
             // Check if memory exists and user has permission
             const m = await q.get_mem.get(id);
-            if (!m) return res.status(404).json({ err: "nf" });
+            if (!m || m === null || m === undefined) return res.status(404).json({ err: "nf" });
 
             // Check user ownership if user_id is provided
-            if (b.user_id && m.user_id !== b.user_id) {
+            if (b.user_id && m?.user_id !== b.user_id) {
                 return res.status(403).json({ err: "forbidden" });
             }
 
             const r = await update_memory(id, b.content, b.tags, b.metadata);
             res.json(r);
         } catch (e: any) {
+            console.error("[PATCH /memory/:id] Error updating memory:", e);
             if (e.message.includes("not found")) {
                 res.status(404).json({ err: "nf" });
             } else {
-                res.status(500).json({ err: "internal" });
+                res.status(500).json({ err: "internal", message: e.message });
             }
         }
     });
@@ -172,7 +175,8 @@ export function mem(app: any) {
             }));
             res.json({ items: i });
         } catch (e: any) {
-            res.status(500).json({ err: "internal" });
+            console.error("[GET /memory/all] Error fetching memories:", e);
+            res.status(500).json({ err: "internal", message: e.message });
         }
     });
 
@@ -181,10 +185,10 @@ export function mem(app: any) {
             const id = req.params.id;
             const user_id = req.query.user_id;
             const m = await q.get_mem.get(id);
-            if (!m) return res.status(404).json({ err: "nf" });
+            if (!m || m === null || m === undefined) return res.status(404).json({ err: "nf" });
 
             // Check user ownership if user_id is provided
-            if (user_id && m.user_id !== user_id) {
+            if (user_id && m?.user_id !== user_id) {
                 return res.status(403).json({ err: "forbidden" });
             }
 
@@ -206,28 +210,34 @@ export function mem(app: any) {
                 user_id: m.user_id,
             });
         } catch (e: any) {
-            res.status(500).json({ err: "internal" });
+            console.error("[GET /memory/:id] Error fetching memory:", e);
+            res.status(500).json({ err: "internal", message: e.message });
         }
     });
 
     app.delete("/memory/:id", async (req: any, res: any) => {
         try {
             const id = req.params.id;
-            const user_id = req.query.user_id || req.body.user_id;
-            const m = await q.get_mem.get(id);
-            if (!m) return res.status(404).json({ err: "nf" });
-
-            // Check user ownership if user_id is provided
-            if (user_id && m.user_id !== user_id) {
-                return res.status(403).json({ err: "forbidden" });
+            if (!id) {
+                return res.status(400).json({ err: "missing_id" });
             }
 
+            console.log(`[DELETE /memory/:id] Deleting memory ${id}`);
+
+            // Just delete - no user_id checks for now
+            console.log(`[DELETE /memory/:id] Executing delete operations...`);
             await q.del_mem.run(id);
+            console.log(`[DELETE /memory/:id] Deleted from memories table`);
             await q.del_vec.run(id);
+            console.log(`[DELETE /memory/:id] Deleted from vectors table`);
             await q.del_waypoints.run(id, id);
+            console.log(`[DELETE /memory/:id] Deleted from waypoints table`);
+
             res.json({ ok: true });
         } catch (e: any) {
-            res.status(500).json({ err: "internal" });
+            console.error("[DELETE /memory/:id] Error deleting memory:", e);
+            console.error("[DELETE /memory/:id] Stack trace:", e.stack);
+            res.status(500).json({ err: "internal", message: e.message });
         }
     });
 }

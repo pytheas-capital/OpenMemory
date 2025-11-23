@@ -400,7 +400,7 @@ if (is_pg) {
         upd_waypoint: {
             run: (...p) =>
                 run_async(
-                    `update ${w} set weight=$2,updated_at=$3 where src_id=$1 and dst_id=$4`,
+                    `update ${w} set weight=$1,updated_at=$2 where src_id=$3 and dst_id=$4`,
                     p,
                 ),
         },
@@ -420,7 +420,7 @@ if (is_pg) {
         },
         upd_log: {
             run: (...p) =>
-                run_async(`update ${l} set status=$2,err=$3 where id=$1`, p),
+                run_async(`update ${l} set status=$1,err=$2 where id=$3`, p),
         },
         get_pending_logs: {
             all: () =>
@@ -584,21 +584,21 @@ if (is_pg) {
         },
         upd_mean_vec: {
             run: (...p) =>
-                exec("update memories set mean_dim=?,mean_vec=? where id=?", p),
+                exec("update memories set mean_dim=?,mean_vec=? where id=?", [p[1], p[2], p[0]]),
         },
         upd_compressed_vec: {
             run: (...p) =>
-                exec("update memories set compressed_vec=? where id=?", p),
+                exec("update memories set compressed_vec=? where id=?", [p[1], p[0]]),
         },
         upd_feedback: {
             run: (...p) =>
-                exec("update memories set feedback_score=? where id=?", p),
+                exec("update memories set feedback_score=? where id=?", [p[1], p[0]]),
         },
         upd_seen: {
             run: (...p) =>
                 exec(
                     "update memories set last_seen_at=?,salience=?,updated_at=? where id=?",
-                    p,
+                    [p[1], p[2], p[3], p[0]],
                 ),
         },
         upd_mem: {
@@ -790,7 +790,7 @@ if (is_pg) {
             run: (...p) =>
                 exec(
                     "update users set summary=?,reflection_count=reflection_count+1,updated_at=? where user_id=?",
-                    p,
+                    [p[1], p[2], p[0]],
                 ),
         },
     };
