@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { getHeaders } from "@/lib/api"
+import { getFetchOptions } from "@/lib/api"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 import { MemoryAIEngine, type MemoryReference as AIMemoryRef } from "@/lib/memory-ai-engine"
 
@@ -39,8 +39,8 @@ export default function ChatPage() {
     const queryMemories = async (query: string): Promise<MemoryReference[]> => {
         try {
             const response = await fetch(`${API_BASE_URL}/memory/query`, {
+                ...getFetchOptions(config),
                 method: "POST",
-                headers: getHeaders(config),
                 body: JSON.stringify({
                     query,
                     k: 10,
@@ -125,8 +125,8 @@ export default function ChatPage() {
     const addMemoryToBag = async (memory: MemoryReference) => {
         try {
             await fetch(`${API_BASE_URL}/memory/reinforce`, {
+                ...getFetchOptions(config),
                 method: "POST",
-                headers: getHeaders(config),
                 body: JSON.stringify({
                     id: memory.id,
                     boost: 0.1

@@ -11,11 +11,19 @@ metadata:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 
-    # Basic Auth for Dashboard UI only
-    # API at / has no Basic Auth - uses API key (x-api-key header) instead
-    nginx.ingress.kubernetes.io/auth-type: basic
-    nginx.ingress.kubernetes.io/auth-secret: basic-auth
-    nginx.ingress.kubernetes.io/auth-realm: "OpenMemory Dashboard"
+    # Security Model: VPN + Network-Level Protection
+    # Basic Auth disabled due to incompatibility with Next.js Server Components (RSC)
+    # RSC requests (_rsc query param) triggered on page navigation were causing auth loops
+    #
+    # Protection layers:
+    # 1. VPN network-level access control (primary)
+    # 2. TLS encryption
+    # 3. Backend API requires x-api-key header
+    #
+    # NOTE: If additional auth is needed, consider:
+    # - Session-based auth (cookies work with RSC)
+    # - OAuth/OIDC with session cookies
+    # - JWT tokens in cookies
 
     # File upload size
     nginx.ingress.kubernetes.io/proxy-body-size: "100m"

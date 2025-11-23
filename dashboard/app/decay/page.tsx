@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react"
 import { Chart, registerables } from "chart.js"
-import { getHeaders } from "@/lib/api"
+import { getFetchOptions } from "@/lib/api"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 
 Chart.register(...registerables)
@@ -46,8 +46,8 @@ export default function decay() {
         seterror(null)
         try {
             const [statsres, memsres] = await Promise.all([
-                fetch(`${API_BASE_URL}/dashboard/stats`, { headers: getHeaders(config) }),
-                fetch(`${API_BASE_URL}/memory/all?l=100&u=0`, { headers: getHeaders(config) })
+                fetch(`${API_BASE_URL}/dashboard/stats`, getFetchOptions(config)),
+                fetch(`${API_BASE_URL}/memory/all?l=100&u=0`, getFetchOptions(config))
             ])
 
             if (!statsres.ok || !memsres.ok) throw new Error('failed to fetch data')
@@ -108,8 +108,8 @@ export default function decay() {
     async function boostmemory(id: string) {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
+                ...getFetchOptions(config),
                 method: 'PATCH',
-                headers: getHeaders(config),
                 body: JSON.stringify({ salience: 0.8 })
             })
             if (!res.ok) throw new Error('failed to boost memory')

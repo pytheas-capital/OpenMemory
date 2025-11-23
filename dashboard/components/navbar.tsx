@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useRuntimeConfig } from "@/lib/runtime-config"
+import { getFetchOptions } from "@/lib/api"
 
 export default function Navbar() {
     const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
@@ -19,6 +20,7 @@ export default function Navbar() {
             const timeoutId = setTimeout(() => controller.abort(), 2000)
 
             const response = await fetch(`${config.NEXT_PUBLIC_API_URL}/dashboard/health`, {
+                ...getFetchOptions(config),
                 signal: controller.signal
             })
 

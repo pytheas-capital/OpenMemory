@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { getHeaders } from "@/lib/api"
+import { getFetchOptions } from "@/lib/api"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 
 interface event {
@@ -32,7 +32,7 @@ export default function timeline() {
         setloading(true)
         seterror(null)
         try {
-            const res = await fetch(`${API_BASE_URL}/dashboard/activity?limit=${limit}`, { headers: getHeaders(config) })
+            const res = await fetch(`${API_BASE_URL}/dashboard/activity?limit=${limit}`, getFetchOptions(config))
             if (!res.ok) throw new Error('failed to fetch activity')
             const data = await res.json()
 

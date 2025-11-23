@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { getHeaders } from "@/lib/api"
+import { getFetchOptions } from "@/lib/api"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 
 interface mem {
@@ -56,7 +56,7 @@ export default function memories() {
             const url = filt !== "all"
                 ? `${API_BASE_URL}/memory/all?l=${limit}&u=${offset}&sector=${filt}`
                 : `${API_BASE_URL}/memory/all?l=${limit}&u=${offset}`
-            const res = await fetch(url, { headers: getHeaders(config) })
+            const res = await fetch(url, getFetchOptions(config))
             if (!res.ok) throw new Error('failed to fetch memories')
             const data = await res.json()
             setmems(data.items || [])
@@ -76,8 +76,8 @@ export default function memories() {
         seterror(null)
         try {
             const res = await fetch(`${API_BASE_URL}/memory/query`, {
+                ...getFetchOptions(config),
                 method: 'POST',
-                headers: getHeaders(config),
                 body: JSON.stringify({
                     query: srch,
                     k: 1000,
@@ -106,8 +106,8 @@ export default function memories() {
     async function handleAddMemory(content: string, sector: string, tags: string) {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/add`, {
+                ...getFetchOptions(config),
                 method: 'POST',
-                headers: getHeaders(config),
                 body: JSON.stringify({
                     content,
                     tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
@@ -125,8 +125,8 @@ export default function memories() {
     async function handleEditMemory(id: string, content: string, tags: string) {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
+                ...getFetchOptions(config),
                 method: 'PATCH',
-                headers: getHeaders(config),
                 body: JSON.stringify({
                     content,
                     tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
@@ -144,8 +144,8 @@ export default function memories() {
     async function handleDeleteMemory(id: string) {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
+                ...getFetchOptions(config),
                 method: 'DELETE',
-                headers: getHeaders(config),
             })
             if (!res.ok) throw new Error('failed to delete memory')
             setShowDeleteModal(false)

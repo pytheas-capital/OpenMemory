@@ -11,7 +11,7 @@ import {
     Legend,
 } from "chart.js"
 import Sidebar from "@/components/sidebar"
-import { getHeaders } from "@/lib/api"
+import { getFetchOptions } from "@/lib/api"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 import { StatCard } from "@/components/dashboard/StatCard"
 import { HealthMetric } from "@/components/dashboard/HealthMetric"
@@ -50,9 +50,7 @@ export default function Dashboard() {
     const fetchDashboardData = async () => {
         try {
             // Fetch dashboard stats
-            const statsRes = await fetch(`${API_BASE_URL}/dashboard/stats`, {
-                headers: getHeaders(config)
-            })
+            const statsRes = await fetch(`${API_BASE_URL}/dashboard/stats`, getFetchOptions(config))
             if (statsRes.ok) {
                 const stats = await statsRes.json()
 
@@ -84,9 +82,7 @@ export default function Dashboard() {
             }
 
             // Fetch activity logs
-            const activityRes = await fetch(`${API_BASE_URL}/dashboard/activity?limit=20`, {
-                headers: getHeaders(config)
-            })
+            const activityRes = await fetch(`${API_BASE_URL}/dashboard/activity?limit=20`, getFetchOptions(config))
             if (activityRes.ok) {
                 const activity = await activityRes.json()
                 setLogs(activity.activities?.map((a: any) => ({
@@ -104,9 +100,7 @@ export default function Dashboard() {
             }
 
             // Fetch sector timeline
-            const timelineRes = await fetch(`${API_BASE_URL}/dashboard/sectors/timeline?hours=24`, {
-                headers: getHeaders(config)
-            })
+            const timelineRes = await fetch(`${API_BASE_URL}/dashboard/sectors/timeline?hours=24`, getFetchOptions(config))
             if (timelineRes.ok) {
                 const timeline = await timelineRes.json()
                 const grouped: Record<string, any> = {}
@@ -131,9 +125,7 @@ export default function Dashboard() {
             }
 
             // fetch neural maintenance data
-            const maintRes = await fetch(`${API_BASE_URL}/dashboard/maintenance?hours=24`, {
-                headers: getHeaders(config)
-            })
+            const maintRes = await fetch(`${API_BASE_URL}/dashboard/maintenance?hours=24`, getFetchOptions(config))
             if (maintRes.ok) {
                 const maint = await maintRes.json()
                 setMaintenanceData(maint.operations || [])
@@ -154,7 +146,7 @@ export default function Dashboard() {
 
     const fetchBackendHealth = async () => {
         try {
-            const healthRes = await fetch(`${API_BASE_URL}/dashboard/health`)
+            const healthRes = await fetch(`${API_BASE_URL}/dashboard/health`, getFetchOptions(config))
             if (healthRes.ok) {
                 const health = await healthRes.json()
                 setBackendHealth(health)
