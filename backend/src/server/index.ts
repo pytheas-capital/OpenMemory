@@ -84,7 +84,10 @@ app.use((req: any, res: any, next: any) => {
         "Access-Control-Allow-Headers",
         "Content-Type,Authorization,x-api-key",
     );
-    res.setHeader("Access-Control-Allow-Credentials", "true");
+    // Note: NOT setting Access-Control-Allow-Credentials
+    // The API uses API keys (x-api-key header), not cookie/auth-based credentials
+    // Setting this to "true" causes browsers to send Basic Auth from /ui to / paths
+    // which triggers repeated auth prompts
 
     if (req.method === "OPTIONS") {
         res.status(200).end();
