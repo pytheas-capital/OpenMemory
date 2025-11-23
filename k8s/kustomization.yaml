@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: openmemory
+
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secret.yaml
+  - pvc-openmemory.yaml
+  - pvc-postgres.yaml
+  - postgres-statefulset.yaml
+  - postgres-service.yaml
+  - openmemory-deployment.yaml
+  - openmemory-service.yaml
+  - ingress.yaml
