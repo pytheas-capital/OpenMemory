@@ -11,7 +11,8 @@ import {
     Legend,
 } from "chart.js"
 import Sidebar from "@/components/sidebar"
-import { API_BASE_URL, getHeaders } from "@/lib/api"
+import { getHeaders } from "@/lib/api"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 import { StatCard } from "@/components/dashboard/StatCard"
 import { HealthMetric } from "@/components/dashboard/HealthMetric"
 import { getStatusColor, sectorColors } from "@/lib/colors"
@@ -20,6 +21,9 @@ import { getStatusColor, sectorColors } from "@/lib/colors"
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 export default function Dashboard() {
+    const config = useRuntimeConfig()
+    const API_BASE_URL = config.NEXT_PUBLIC_API_URL
+
     const [loading, setLoading] = useState(true)
     const [qpsData, setQpsData] = useState<any[]>([])
     const [healthMetrics, setHealthMetrics] = useState<any>({})
@@ -47,7 +51,7 @@ export default function Dashboard() {
         try {
             // Fetch dashboard stats
             const statsRes = await fetch(`${API_BASE_URL}/dashboard/stats`, {
-                headers: getHeaders()
+                headers: getHeaders(config)
             })
             if (statsRes.ok) {
                 const stats = await statsRes.json()
@@ -81,7 +85,7 @@ export default function Dashboard() {
 
             // Fetch activity logs
             const activityRes = await fetch(`${API_BASE_URL}/dashboard/activity?limit=20`, {
-                headers: getHeaders()
+                headers: getHeaders(config)
             })
             if (activityRes.ok) {
                 const activity = await activityRes.json()
@@ -101,7 +105,7 @@ export default function Dashboard() {
 
             // Fetch sector timeline
             const timelineRes = await fetch(`${API_BASE_URL}/dashboard/sectors/timeline?hours=24`, {
-                headers: getHeaders()
+                headers: getHeaders(config)
             })
             if (timelineRes.ok) {
                 const timeline = await timelineRes.json()
@@ -128,7 +132,7 @@ export default function Dashboard() {
 
             // fetch neural maintenance data
             const maintRes = await fetch(`${API_BASE_URL}/dashboard/maintenance?hours=24`, {
-                headers: getHeaders()
+                headers: getHeaders(config)
             })
             if (maintRes.ok) {
                 const maint = await maintRes.json()

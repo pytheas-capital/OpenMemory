@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { API_BASE_URL, getHeaders } from "@/lib/api"
+import { getHeaders } from "@/lib/api"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 
 interface event {
     id: string
@@ -14,6 +15,9 @@ interface event {
 }
 
 export default function timeline() {
+    const config = useRuntimeConfig()
+    const API_BASE_URL = config.NEXT_PUBLIC_API_URL
+
     const [filter, setfilter] = useState("all")
     const [events, setevents] = useState<event[]>([])
     const [loading, setloading] = useState(true)
@@ -28,7 +32,7 @@ export default function timeline() {
         setloading(true)
         seterror(null)
         try {
-            const res = await fetch(`${API_BASE_URL}/dashboard/activity?limit=${limit}`, { headers: getHeaders() })
+            const res = await fetch(`${API_BASE_URL}/dashboard/activity?limit=${limit}`, { headers: getHeaders(config) })
             if (!res.ok) throw new Error('failed to fetch activity')
             const data = await res.json()
 

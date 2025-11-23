@@ -1,0 +1,44 @@
+# Dashboard Ingress - Requires HTTP Basic Authentication
+# This ingress handles ONLY the dashboard UI at /ui path
+# Human users access this through browser and must authenticate with username/password
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openmemory-dashboard-ingress
+  namespace: openmemory
+  annotations:
+    # SSL/TLS
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # Basic Auth for Dashboard UI only
+    nginx.ingress.kubernetes.io/auth-type: basic
+    nginx.ingress.kubernetes.io/auth-secret: basic-auth
+    nginx.ingress.kubernetes.io/auth-realm: "OpenMemory Dashboard - Authentication Required"
+
+    # File upload size
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+
+    # Rate limiting (reasonable for browser traffic)
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+
+    # Cert-manager for Let's Encrypt
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: memory.treso2.com
+      http:
+        paths:
+          # Dashboard UI - requires Basic Auth
+          - path: /ui
+            pathType: Prefix
+            backend:
+              service:
+                name: dashboard-service
+                port:
+                  number: 3000
+  tls:
+    - hosts:
+        - memory.treso2.com
+      secretName: openmemory-tls

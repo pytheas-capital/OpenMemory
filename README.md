@@ -163,6 +163,86 @@ docker compose up --build -d
 
 This starts OpenMemory on port 8080. Data persists in `/data/openmemory.sqlite`.
 
+### Multi-Architecture Docker Builds
+
+Build Docker images for both AMD64 and ARM64 architectures using Docker Buildx.
+
+#### Prerequisites
+
+```bash
+# Create and use a new buildx builder instance
+docker buildx create --name multiarch --use
+docker buildx inspect --bootstrap
+```
+
+#### Building Backend Image
+
+```bash
+# Build for both AMD64 and ARM64
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  --tag openmemory-backend:latest \
+  --file backend/Dockerfile \
+  --push \
+  ./backend
+
+# Or build and load locally (single platform only)
+docker buildx build \
+  --platform linux/amd64 \
+  --tag openmemory-backend:latest \
+  --file backend/Dockerfile \
+  --load \
+  ./backend
+```
+
+#### Building Dashboard Image
+
+```bash
+# Build for both AMD64 and ARM64
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  --tag openmemory-dashboard:latest \
+  --file dashboard/Dockerfile \
+  --push \
+  ./dashboard
+
+# Or build and load locally (single platform only)
+docker buildx build \
+  --platform linux/amd64 \
+  --tag openmemory-dashboard:latest \
+  --file dashboard/Dockerfile \
+  --load \
+  ./dashboard
+```
+
+#### Build Both Images at Once
+
+```bash
+# Backend
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  --tag your-registry/openmemory-backend:latest \
+  --file backend/Dockerfile \
+  --push \
+  ./backend
+
+# Dashboard
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  --tag your-registry/openmemory-dashboard:latest \
+  --file dashboard/Dockerfile \
+  --push \
+  ./dashboard
+```
+
+**Notes:**
+- `--push` flag pushes images directly to a registry (Docker Hub, GHCR, etc.)
+- `--load` flag loads the image into your local Docker (single platform only)
+- For multi-arch builds, you must either use `--push` or `--output type=image,push=false` with a registry
+- Replace `your-registry/` with your actual Docker registry (e.g., `ghcr.io/yourusername/`)
+- The backend uses Alpine Linux and is lightweight (~150MB)
+- The dashboard uses Debian Slim for better compatibility with native modules (~250MB)
+
 ### Dashboard Setup
 
 The dashboard provides a web interface to visualize and manage your memories.
@@ -852,7 +932,30 @@ make test
 
 ---
 
-## 14. License
+## 14. Documentation
+
+Comprehensive documentation is available in the [docs/](./docs/) directory:
+
+### 🚀 Getting Started
+- **[Quick Start](docs/QUICK-START.md)** - Deploy in 4 commands
+- **[Deployment Ready](docs/DEPLOYMENT-READY.md)** - Complete deployment guide
+- **[Kubernetes Overview](docs/README-KUBERNETES.md)** - Kubernetes deployment
+
+### 📋 Guides
+- **[Deployment Checklist](docs/DEPLOYMENT-CHECKLIST.md)** - Step-by-step deployment
+- **[Kubernetes Authentication](docs/kubernetes/README-AUTHENTICATION.md)** - Full K8s deployment with auth
+- **[Architecture](ARCHITECTURE.md)** - System architecture
+- **[Migration Guide](MIGRATION.md)** - Upgrade instructions
+- **[Claude Code Guide](docs/CLAUDE.md)** - Development with Claude Code
+
+### 📁 Plans
+- **[Dashboard Authentication Plan](plans/dashboard-basic-auth-k8s-nginx-ingress.md)** - Implementation plan for K8s auth
+
+**Full documentation index:** [docs/README.md](./docs/README.md)
+
+---
+
+## 15. License
 
 Apache 2.0 License. Copyright (c) 2025 OpenMemory.
 

@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from "react"
 import { Chart, registerables } from "chart.js"
-import { API_BASE_URL, getHeaders } from "@/lib/api"
+import { getHeaders } from "@/lib/api"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 
 Chart.register(...registerables)
 
@@ -23,6 +24,9 @@ interface memory {
 }
 
 export default function decay() {
+    const config = useRuntimeConfig()
+    const API_BASE_URL = config.NEXT_PUBLIC_API_URL
+
     const chartref = useRef<HTMLCanvasElement>(null)
     const chartInstance = useRef<Chart | null>(null)
     const [stats, setstats] = useState<decaystats[]>([])
@@ -42,8 +46,8 @@ export default function decay() {
         seterror(null)
         try {
             const [statsres, memsres] = await Promise.all([
-                fetch(`${API_BASE_URL}/dashboard/stats`, { headers: getHeaders() }),
-                fetch(`${API_BASE_URL}/memory/all?l=100&u=0`, { headers: getHeaders() })
+                fetch(`${API_BASE_URL}/dashboard/stats`, { headers: getHeaders(config) }),
+                fetch(`${API_BASE_URL}/memory/all?l=100&u=0`, { headers: getHeaders(config) })
             ])
 
             if (!statsres.ok || !memsres.ok) throw new Error('failed to fetch data')
@@ -105,7 +109,7 @@ export default function decay() {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
                 method: 'PATCH',
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({ salience: 0.8 })
             })
             if (!res.ok) throw new Error('failed to boost memory')

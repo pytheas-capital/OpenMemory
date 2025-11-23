@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { API_BASE_URL, getHeaders } from "@/lib/api"
+import { getHeaders } from "@/lib/api"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 
 interface mem {
     id: string
@@ -26,6 +27,9 @@ const sectorColors: Record<string, string> = {
 }
 
 export default function memories() {
+    const config = useRuntimeConfig()
+    const API_BASE_URL = config.NEXT_PUBLIC_API_URL
+
     const [mems, setmems] = useState<mem[]>([])
     const [srch, setsrch] = useState("")
     const [filt, setfilt] = useState("all")
@@ -37,22 +41,12 @@ export default function memories() {
     const [showDeleteModal, setShowDeleteModal] = useState(false)
     const [editingMem, setEditingMem] = useState<mem | null>(null)
     const [deletingMemId, setDeletingMemId] = useState<string | null>(null)
-    const [apiKey, setApiKey] = useState<string>('')
 
     const limit = 1000
 
     useEffect(() => {
-        const key = process.env.NEXT_PUBLIC_API_KEY
-        if (key) {
-            setApiKey(key)
-        }
-    }, [])
-
-    useEffect(() => {
-        if (apiKey) {
-            fetchMems()
-        }
-    }, [page, filt, apiKey])
+        fetchMems()
+    }, [page, filt])
 
     async function fetchMems() {
         setloading(true)
@@ -62,7 +56,7 @@ export default function memories() {
             const url = filt !== "all"
                 ? `${API_BASE_URL}/memory/all?l=${limit}&u=${offset}&sector=${filt}`
                 : `${API_BASE_URL}/memory/all?l=${limit}&u=${offset}`
-            const res = await fetch(url, { headers: getHeaders() })
+            const res = await fetch(url, { headers: getHeaders(config) })
             if (!res.ok) throw new Error('failed to fetch memories')
             const data = await res.json()
             setmems(data.items || [])
@@ -83,7 +77,7 @@ export default function memories() {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/query`, {
                 method: 'POST',
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({
                     query: srch,
                     k: 1000,
@@ -113,7 +107,7 @@ export default function memories() {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/add`, {
                 method: 'POST',
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({
                     content,
                     tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
@@ -132,7 +126,7 @@ export default function memories() {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
                 method: 'PATCH',
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({
                     content,
                     tags: tags.split(',').map((t) => t.trim()).filter(Boolean),
@@ -151,7 +145,7 @@ export default function memories() {
         try {
             const res = await fetch(`${API_BASE_URL}/memory/${id}`, {
                 method: 'DELETE',
-                headers: getHeaders(),
+                headers: getHeaders(config),
             })
             if (!res.ok) throw new Error('failed to delete memory')
             setShowDeleteModal(false)
@@ -178,8 +172,7 @@ export default function memories() {
                 <h1 className="text-white text-2xl">Memory Topology</h1>
                 <button
                     onClick={() => setShowAddModal(true)}
-                    disabled={!apiKey}
-                    className="rounded-xl p-2 px-4 bg-sky-500 hover:bg-sky-600 text-white flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="rounded-xl p-2 px-4 bg-sky-500 hover:bg-sky-600 text-white flex items-center space-x-2"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5"><path fillRule="evenodd" d="M12 3.75a.75.75 0 0 1 .75.75v6.75h6.75a.75.75 0 0 1 0 1.5h-6.75v6.75a.75.75 0 0 1-1.5 0v-6.75H4.5a.75.75 0 0 1 0-1.5h6.75V4.5a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" /></svg>
                     <span>New Memory</span>

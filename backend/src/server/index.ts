@@ -41,15 +41,51 @@ if (env.emb_kind !== "synthetic" && (tier === "hybrid" || tier === "fast")) {
 app.use(req_tracker_mw());
 
 app.use((req: any, res: any, next: any) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+    // CORS Configuration
+    // Security Model: VPN + API Key Authentication
+    //
+    // CORS policy enforces browser-level origin restrictions:
+    // 1. Whitelisted origins (dashboard, localhost) are allowed
+    // 2. Non-whitelisted browser origins are BLOCKED by not setting Access-Control-Allow-Origin
+    // 3. Programmatic clients (CLI, MCP, curl, etc.) don't send Origin header - they work fine
+    //
+    // WARNING: CORS only affects browsers. It does not protect against:
+    // - Direct API calls from servers/CLI tools (they don't send Origin header)
+    // - Attackers using curl/Postman/scripts
+    //
+    // Real security layers:
+    // 1. VPN network-level protection (primary defense)
+    // 2. API key validation (x-api-key header)
+    // 3. Basic Auth for dashboard UI
+    //
+    // Configure allowed origins via OM_ALLOWED_ORIGINS environment variable
+    // Example: OM_ALLOWED_ORIGINS=https://memory.treso2.com,http://localhost:3000
+    const allowedOrigins = [
+        ...env.allowed_origins,
+        ...(env.ide_mode ? env.ide_allowed_origins : [])
+    ];
+
+    const origin = req.headers.origin;
+    if (allowedOrigins.includes(origin)) {
+        res.setHeader("Access-Control-Allow-Origin", origin);
+    } else if (origin) {
+        // Block browser requests from non-whitelisted origins
+        // Don't set Access-Control-Allow-Origin header - browser will block the request
+        // Programmatic clients (CLI/MCP) don't send Origin header, so they're unaffected
+        console.warn(`[CORS] Browser request from non-whitelisted origin BLOCKED: ${origin}`);
+        // Note: Not setting the CORS header causes browser to block the response
+    }
+
     res.setHeader(
         "Access-Control-Allow-Methods",
-        "GET,POST,PUT,DELETE,OPTIONS",
+        "GET,POST,PUT,DELETE,OPTIONS,PATCH",
     );
     res.setHeader(
         "Access-Control-Allow-Headers",
         "Content-Type,Authorization,x-api-key",
     );
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+
     if (req.method === "OPTIONS") {
         res.status(200).end();
         return;

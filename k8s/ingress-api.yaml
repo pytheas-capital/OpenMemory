@@ -1,0 +1,52 @@
+# Backend API Ingress - NO Browser Authentication (API Key only)
+# This ingress handles the backend API, MCP server, and health endpoints
+# Security Model: VPN + API Key Authentication
+#
+# NO Basic Auth annotations here - allows:
+# - AI coding tools (Claude Code, Cursor, etc.) to access MCP server
+# - CLI tools to use REST API programmatically
+# - Monitoring systems to check health endpoints
+#
+# Authentication is handled by:
+# 1. VPN network-level protection
+# 2. API key validation (x-api-key header) in backend
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openmemory-api-ingress
+  namespace: openmemory
+  annotations:
+    # SSL/TLS
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+
+    # File upload size
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+
+    # CORS is handled by the backend application (backend/src/server/index.ts)
+    # Not configured here to avoid duplicate/conflicting headers
+
+    # Rate limiting (more generous for API/MCP access)
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+
+    # Cert-manager for Let's Encrypt
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: memory.treso2.com
+      http:
+        paths:
+          # Backend API - root path, no Basic Auth
+          # Includes: /api/*, /mcp, /health, etc.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openmemory-service
+                port:
+                  number: 8080
+  tls:
+    - hosts:
+        - memory.treso2.com
+      secretName: openmemory-tls

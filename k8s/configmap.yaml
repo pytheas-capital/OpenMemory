@@ -9,8 +9,16 @@ data:
   OM_MODE: 'standard'
   OM_TIER: 'smart'
   # OM_DB_PATH: '/data/openmemory.sqlite'  # Only needed if OM_METADATA_BACKEND=sqlite
+
+  # CORS Configuration
+  OM_ALLOWED_ORIGINS: 'https://memory.treso2.com,http://localhost:3000,http://localhost:8080'
+
+  # IDE Mode (for development)
   OM_IDE_MODE: 'false'
-  OM_IDE_ALLOWED_ORIGINS: 'http://localhost:5173,http://localhost:3000'
+  OM_IDE_ALLOWED_ORIGINS: 'https://memory.treso2.com,http://localhost:5173,http://localhost:3000'
+
+  # Dashboard Configuration
+  NEXT_PUBLIC_API_URL: 'https://memory.treso2.com'
 
   # Rate Limiting
   OM_RATE_LIMIT_ENABLED: 'true'

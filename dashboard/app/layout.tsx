@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { cookies } from "next/headers";
 import "./globals.css";
 import Sidebar from "@/components/sidebar";
 import Navbar from "@/components/navbar";
+import RuntimeConfigProvider from "@/components/RuntimeConfigProvider";
+import ConfigErrorBoundary from "@/components/ConfigErrorBoundary";
+import { getServerRuntimeConfig } from "@/lib/runtime-config";
 
 const geistSans = Geist({
     variable: "--font-geist-sans",
@@ -27,17 +31,27 @@ export default function RootLayout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
+    // Trigger dynamic rendering (more efficient than force-dynamic)
+    cookies();
+
+    // Read runtime config on the server (read at request time, not build time)
+    const config = getServerRuntimeConfig();
+
     return (
         <html lang="en">
             <body
                 className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black text-stone-300`}
                 suppressHydrationWarning
             >
-                <Sidebar />
-                <Navbar />
-                <main className="ml-20 mt-20 p-4 min-h-screen transition-all duration-300">
-                    {children}
-                </main>
+                <ConfigErrorBoundary>
+                    <RuntimeConfigProvider config={config}>
+                        <Sidebar />
+                        <Navbar />
+                        <main className="ml-20 mt-20 p-4 min-h-screen transition-all duration-300">
+                            {children}
+                        </main>
+                    </RuntimeConfigProvider>
+                </ConfigErrorBoundary>
             </body>
         </html>
     );

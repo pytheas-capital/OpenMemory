@@ -20,3 +20,12 @@ exports
 *.egg-info
 *.vsix
 /k8s/secret.yaml
+
+# Basic Auth credentials
+auth
+.htpasswd
+nginx/auth/.htpasswd
+
+# Kubernetes TLS certificates
+k8s/ssl/
+nginx/ssl/

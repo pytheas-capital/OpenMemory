@@ -13,4 +13,6 @@ resources:
   - postgres-service.yaml
   - openmemory-deployment.yaml
   - openmemory-service.yaml
-  - ingress.yaml
+  - dashboard-deployment.yaml
+  - ingress-dashboard.yaml
+  - ingress-api.yaml

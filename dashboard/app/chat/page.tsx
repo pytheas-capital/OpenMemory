@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useRef } from "react"
-import { API_BASE_URL, getHeaders } from "@/lib/api"
+import { getHeaders } from "@/lib/api"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 import { MemoryAIEngine, type MemoryReference as AIMemoryRef } from "@/lib/memory-ai-engine"
 
 interface ChatMessage {
@@ -20,6 +21,9 @@ interface MemoryReference {
 }
 
 export default function ChatPage() {
+    const config = useRuntimeConfig()
+    const API_BASE_URL = config.NEXT_PUBLIC_API_URL
+
     const [messages, setMessages] = useState<ChatMessage[]>([])
     const [input, setInput] = useState("")
     const [busy, setBusy] = useState(false)
@@ -36,7 +40,7 @@ export default function ChatPage() {
         try {
             const response = await fetch(`${API_BASE_URL}/memory/query`, {
                 method: "POST",
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({
                     query,
                     k: 10,
@@ -122,7 +126,7 @@ export default function ChatPage() {
         try {
             await fetch(`${API_BASE_URL}/memory/reinforce`, {
                 method: "POST",
-                headers: getHeaders(),
+                headers: getHeaders(config),
                 body: JSON.stringify({
                     id: memory.id,
                     boost: 0.1

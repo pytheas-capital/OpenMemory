@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  basePath: '/ui',
+  assetPrefix: '/ui',
+  output: 'standalone',
   images: {
     remotePatterns: [
       {
@@ -10,6 +13,8 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // Ensure trailing slashes are handled properly
+  trailingSlash: false,
 };
 
 export default nextConfig;

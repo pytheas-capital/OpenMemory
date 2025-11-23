@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useEffect } from "react"
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"
+import { useRuntimeConfig } from "@/lib/runtime-config"
 
 export default function Navbar() {
     const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
+    const config = useRuntimeConfig()
 
     useEffect(() => {
         checkBackendStatus()
@@ -18,7 +18,7 @@ export default function Navbar() {
             const controller = new AbortController()
             const timeoutId = setTimeout(() => controller.abort(), 2000)
 
-            const response = await fetch(`${API_BASE_URL}/dashboard/health`, {
+            const response = await fetch(`${config.NEXT_PUBLIC_API_URL}/dashboard/health`, {
                 signal: controller.signal
             })
 
