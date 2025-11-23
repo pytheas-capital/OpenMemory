@@ -1089,7 +1089,7 @@ export async function add_hsg_memory(
         if (tier === "smart" && mean_vec.length > 128) {
             const comp = compress_vec_for_storage(mean_vec, 128);
             const comp_buf = vectorToBuffer(comp);
-            await q.upd_compressed_vec.run(comp_buf, id);
+            await q.upd_compressed_vec.run(id, comp_buf);
         }
 
         await create_single_waypoint(id, mean_vec, now, user_id);
@@ -1101,6 +1101,14 @@ export async function add_hsg_memory(
             chunks: chunks.length,
         };
     } catch (error) {
+        console.error("[HSG] add_hsg_memory error:", error);
+        console.error("[HSG] Error details:", {
+            message: (error as Error).message,
+            stack: (error as Error).stack,
+            id,
+            primary_sector: classification?.primary,
+            user_id,
+        });
         await transaction.rollback();
         throw error;
     }
@@ -1112,7 +1120,7 @@ export async function reinforce_memory(
     const mem = await q.get_mem.get(id);
     if (!mem) throw new Error(`Memory ${id} not found`);
     const new_sal = Math.min(reinforcement.max_salience, mem.salience + boost);
-    await q.upd_seen.run(Date.now(), new_sal, Date.now(), id);
+    await q.upd_seen.run(id, Date.now(), new_sal, Date.now());
     if (new_sal > 0.8) await log_maint_op("consolidate", 1);
 }
 export async function update_memory(

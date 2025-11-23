@@ -1,4 +1,4 @@
-import { q, all_async, run_async, stats_table } from "../../core/db";
+import { q, all_async, run_async, stats_table, memories_table } from "../../core/db";
 import { env } from "../../core/cfg";
 import * as fs from "fs";
 import * as path from "path";
@@ -20,7 +20,7 @@ const log_metric = async (type: string, value: number) => {
                 Date.now(),
             ]);
         } else {
-            await run_async("insert into stats(type,count,ts) values(?,?,?)", [
+            await run_async(`insert into ${stats_table}(type,count,ts) values(?,?,?)`, [
                 type,
                 value,
                 Date.now(),
@@ -69,7 +69,8 @@ const get_db_sz = async (): Promise<number> => {
         if (is_pg) {
             const db_name = process.env.OM_PG_DB || "openmemory";
             const result = await all_async(
-                `SELECT pg_database_size('${db_name}') as size`,
+                `SELECT pg_database_size($1) as size`,
+                [db_name],
             );
             return result[0]?.size
                 ? Math.round(result[0].size / 1024 / 1024)
@@ -93,28 +94,33 @@ export function dash(app: any) {
     app.get("/dashboard/stats", async (_req: any, res: any) => {
         try {
             const totmem = await all_async(
-                "SELECT COUNT(*) as count FROM memories",
+                `SELECT COUNT(*) as count FROM ${memories_table}`,
             );
             const sectcnt = await all_async(`
-                SELECT primary_sector, COUNT(*) as count 
-                FROM memories 
+                SELECT primary_sector, COUNT(*) as count
+                FROM ${memories_table}
                 GROUP BY primary_sector
             `);
             const dayago = Date.now() - 24 * 60 * 60 * 1000;
-            const recmem = await all_async(
-                "SELECT COUNT(*) as count FROM memories WHERE created_at > ?",
-                [dayago],
-            );
+            const recmem = is_pg
+                ? await all_async(
+                      `SELECT COUNT(*) as count FROM ${memories_table} WHERE created_at > $1`,
+                      [dayago],
+                  )
+                : await all_async(
+                      `SELECT COUNT(*) as count FROM ${memories_table} WHERE created_at > ?`,
+                      [dayago],
+                  );
             const avgsal = await all_async(
-                "SELECT AVG(salience) as avg FROM memories",
+                `SELECT AVG(salience) as avg FROM ${memories_table}`,
             );
             const decst = await all_async(`
-                SELECT 
+                SELECT
                     COUNT(*) as total,
                     AVG(decay_lambda) as avg_lambda,
                     MIN(salience) as min_salience,
                     MAX(salience) as max_salience
-                FROM memories
+                FROM ${memories_table}
             `);
             const upt = process.uptime();
 
@@ -126,7 +132,7 @@ export function dash(app: any) {
                       ["qps", hour_ago],
                   )
                 : await all_async(
-                      "SELECT count, ts FROM stats WHERE type=? AND ts > ? ORDER BY ts DESC",
+                      `SELECT count, ts FROM ${stats_table} WHERE type=? AND ts > ? ORDER BY ts DESC`,
                       ["qps", hour_ago],
                   );
             const err_data = is_pg
@@ -135,7 +141,7 @@ export function dash(app: any) {
                       ["error", hour_ago],
                   )
                 : await all_async(
-                      "SELECT COUNT(*) as total FROM stats WHERE type=? AND ts > ?",
+                      `SELECT COUNT(*) as total FROM ${stats_table} WHERE type=? AND ts > ?`,
                       ["error", hour_ago],
                   );
 
@@ -249,13 +255,21 @@ export function dash(app: any) {
     app.get("/dashboard/activity", async (req: any, res: any) => {
         try {
             const lim = parseInt(req.query.limit || "50");
-            const recmem = await all_async(
-                `
+            const recmem = is_pg
+                ? await all_async(
+                      `
                 SELECT id, content, primary_sector, salience, created_at, updated_at, last_seen_at
-                FROM memories ORDER BY updated_at DESC LIMIT ?
+                FROM ${memories_table} ORDER BY updated_at DESC LIMIT $1
             `,
-                [lim],
-            );
+                      [lim],
+                  )
+                : await all_async(
+                      `
+                SELECT id, content, primary_sector, salience, created_at, updated_at, last_seen_at
+                FROM ${memories_table} ORDER BY updated_at DESC LIMIT ?
+            `,
+                      [lim],
+                  );
             res.json({
                 activities: recmem.map((m: any) => ({
                     id: m.id,
@@ -279,14 +293,14 @@ export function dash(app: any) {
                 ? await all_async(
                       `
                 SELECT primary_sector, to_char(to_timestamp(created_at/1000), 'HH24:00') as hour, COUNT(*) as count
-                FROM memories WHERE created_at > $1 GROUP BY primary_sector, to_char(to_timestamp(created_at/1000), 'HH24:00') ORDER BY hour
+                FROM ${memories_table} WHERE created_at > $1 GROUP BY primary_sector, to_char(to_timestamp(created_at/1000), 'HH24:00') ORDER BY hour
             `,
                       [strt],
                   )
                 : await all_async(
                       `
                 SELECT primary_sector, strftime('%H:00', datetime(created_at/1000, 'unixepoch')) as hour, COUNT(*) as count
-                FROM memories WHERE created_at > ? GROUP BY primary_sector, hour ORDER BY hour
+                FROM ${memories_table} WHERE created_at > ? GROUP BY primary_sector, hour ORDER BY hour
             `,
                       [strt],
                   );
@@ -299,13 +313,21 @@ export function dash(app: any) {
     app.get("/dashboard/top-memories", async (req: any, res: any) => {
         try {
             const lim = parseInt(req.query.limit || "10");
-            const topm = await all_async(
-                `
+            const topm = is_pg
+                ? await all_async(
+                      `
                 SELECT id, content, primary_sector, salience, last_seen_at
-                FROM memories ORDER BY salience DESC LIMIT ?
+                FROM ${memories_table} ORDER BY salience DESC LIMIT $1
             `,
-                [lim],
-            );
+                      [lim],
+                  )
+                : await all_async(
+                      `
+                SELECT id, content, primary_sector, salience, last_seen_at
+                FROM ${memories_table} ORDER BY salience DESC LIMIT ?
+            `,
+                      [lim],
+                  );
             res.json({
                 memories: topm.map((m: any) => ({
                     id: m.id,
@@ -328,7 +350,7 @@ export function dash(app: any) {
             const ops = is_pg
                 ? await all_async(
                       `
-                SELECT 
+                SELECT
                     type,
                     to_char(to_timestamp(ts/1000), 'HH24:00') as hour,
                     SUM(count) as cnt
@@ -345,7 +367,7 @@ export function dash(app: any) {
                     type,
                     strftime('%H:00', datetime(ts/1000, 'unixepoch', 'localtime')) as hour,
                     SUM(count) as cnt
-                FROM stats
+                FROM ${stats_table}
                 WHERE ts > ?
                 GROUP BY type, hour
                 ORDER BY hour
@@ -362,7 +384,7 @@ export function dash(app: any) {
                   )
                 : await all_async(
                       `
-                SELECT type, SUM(count) as total FROM stats WHERE ts > ? GROUP BY type
+                SELECT type, SUM(count) as total FROM ${stats_table} WHERE ts > ? GROUP BY type
             `,
                       [strt],
                   );

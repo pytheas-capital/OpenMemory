@@ -1,19 +1,32 @@
 
 
 import { all_async } from '../core/db'
+import { env } from '../core/cfg'
 import { TemporalFact, TimelineEntry } from './types'
+
+const is_pg = env.metadata_backend === 'postgres'
 
 
 export const get_subject_timeline = async (
     subject: string,
     predicate?: string
 ): Promise<TimelineEntry[]> => {
-    const conditions = ['subject = ?']
+    const conditions: string[] = []
     const params: any[] = [subject]
+    let paramIndex = 1
 
-    if (predicate) {
-        conditions.push('predicate = ?')
-        params.push(predicate)
+    if (is_pg) {
+        conditions.push(`subject = $${paramIndex++}`)
+        if (predicate) {
+            conditions.push(`predicate = $${paramIndex++}`)
+            params.push(predicate)
+        }
+    } else {
+        conditions.push('subject = ?')
+        if (predicate) {
+            conditions.push('predicate = ?')
+            params.push(predicate)
+        }
     }
 
     const sql = `
@@ -59,17 +72,30 @@ export const get_predicate_timeline = async (
     from?: Date,
     to?: Date
 ): Promise<TimelineEntry[]> => {
-    const conditions = ['predicate = ?']
+    const conditions: string[] = []
     const params: any[] = [predicate]
+    let paramIndex = 1
 
-    if (from) {
-        conditions.push('valid_from >= ?')
-        params.push(from.getTime())
-    }
-
-    if (to) {
-        conditions.push('valid_from <= ?')
-        params.push(to.getTime())
+    if (is_pg) {
+        conditions.push(`predicate = $${paramIndex++}`)
+        if (from) {
+            conditions.push(`valid_from >= $${paramIndex++}`)
+            params.push(from.getTime())
+        }
+        if (to) {
+            conditions.push(`valid_from <= $${paramIndex++}`)
+            params.push(to.getTime())
+        }
+    } else {
+        conditions.push('predicate = ?')
+        if (from) {
+            conditions.push('valid_from >= ?')
+            params.push(from.getTime())
+        }
+        if (to) {
+            conditions.push('valid_from <= ?')
+            params.push(to.getTime())
+        }
     }
 
     const sql = `
@@ -117,21 +143,30 @@ export const get_changes_in_window = async (
     const to_ts = to.getTime()
     const conditions: string[] = []
     const params: any[] = []
+    let paramIndex = 5 // Start after the 4 timestamp parameters
 
     if (subject) {
-        conditions.push('subject = ?')
+        if (is_pg) {
+            conditions.push(`subject = $${paramIndex++}`)
+        } else {
+            conditions.push('subject = ?')
+        }
         params.push(subject)
     }
 
     const where = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : ''
 
-    const sql = `
-        SELECT subject, predicate, object, confidence, valid_from, valid_to
-        FROM temporal_facts
-        WHERE ((valid_from >= ? AND valid_from <= ?) OR (valid_to >= ? AND valid_to <= ?))
-        ${where}
-        ORDER BY valid_from ASC
-    `
+    const sql = is_pg
+        ? `SELECT subject, predicate, object, confidence, valid_from, valid_to
+           FROM temporal_facts
+           WHERE ((valid_from >= $1 AND valid_from <= $2) OR (valid_to >= $3 AND valid_to <= $4))
+           ${where}
+           ORDER BY valid_from ASC`
+        : `SELECT subject, predicate, object, confidence, valid_from, valid_to
+           FROM temporal_facts
+           WHERE ((valid_from >= ? AND valid_from <= ?) OR (valid_to >= ? AND valid_to <= ?))
+           ${where}
+           ORDER BY valid_from ASC`
 
     const rows = await all_async(sql, [from_ts, to_ts, from_ts, to_ts, ...params])
     const timeline: TimelineEntry[] = []
@@ -178,19 +213,33 @@ export const compare_time_points = async (
     const t2_ts = time2.getTime()
 
     // Get all facts for subject at both times
-    const facts_t1 = await all_async(`
-        SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
-        FROM temporal_facts
-        WHERE subject = ?
-        AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
-    `, [subject, t1_ts, t1_ts])
+    const facts_t1 = is_pg
+        ? await all_async(`
+            SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
+            FROM temporal_facts
+            WHERE subject = $1
+            AND valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $3)
+        `, [subject, t1_ts, t1_ts])
+        : await all_async(`
+            SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
+            FROM temporal_facts
+            WHERE subject = ?
+            AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
+        `, [subject, t1_ts, t1_ts])
 
-    const facts_t2 = await all_async(`
-        SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
-        FROM temporal_facts
-        WHERE subject = ?
-        AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
-    `, [subject, t2_ts, t2_ts])
+    const facts_t2 = is_pg
+        ? await all_async(`
+            SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
+            FROM temporal_facts
+            WHERE subject = $1
+            AND valid_from <= $2 AND (valid_to IS NULL OR valid_to >= $3)
+        `, [subject, t2_ts, t2_ts])
+        : await all_async(`
+            SELECT id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata
+            FROM temporal_facts
+            WHERE subject = ?
+            AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)
+        `, [subject, t2_ts, t2_ts])
 
     const map_t1 = new Map<string, any>()
     const map_t2 = new Map<string, any>()
@@ -247,13 +296,21 @@ export const get_change_frequency = async (
     const now = Date.now()
     const window_start = now - (window_days * 86400000)
 
-    const rows = await all_async(`
-        SELECT valid_from, valid_to
-        FROM temporal_facts
-        WHERE subject = ? AND predicate = ?
-        AND valid_from >= ?
-        ORDER BY valid_from ASC
-    `, [subject, predicate, window_start])
+    const rows = is_pg
+        ? await all_async(`
+            SELECT valid_from, valid_to
+            FROM temporal_facts
+            WHERE subject = $1 AND predicate = $2
+            AND valid_from >= $3
+            ORDER BY valid_from ASC
+        `, [subject, predicate, window_start])
+        : await all_async(`
+            SELECT valid_from, valid_to
+            FROM temporal_facts
+            WHERE subject = ? AND predicate = ?
+            AND valid_from >= ?
+            ORDER BY valid_from ASC
+        `, [subject, predicate, window_start])
 
     const total_changes = rows.length
     let total_duration = 0
@@ -287,18 +344,34 @@ export const get_volatile_facts = async (
     change_count: number
     avg_confidence: number
 }>> => {
-    const where = subject ? 'WHERE subject = ?' : ''
-    const params = subject ? [subject] : []
+    let paramIndex = 1
+    const params: any[] = []
+    let where = ''
 
-    const sql = `
-        SELECT subject, predicate, COUNT(*) as change_count, AVG(confidence) as avg_confidence
-        FROM temporal_facts
-        ${where}
-        GROUP BY subject, predicate
-        HAVING change_count > 1
-        ORDER BY change_count DESC, avg_confidence ASC
-        LIMIT ?
-    `
+    if (subject) {
+        if (is_pg) {
+            where = `WHERE subject = $${paramIndex++}`
+        } else {
+            where = 'WHERE subject = ?'
+        }
+        params.push(subject)
+    }
+
+    const sql = is_pg
+        ? `SELECT subject, predicate, COUNT(*) as change_count, AVG(confidence) as avg_confidence
+           FROM temporal_facts
+           ${where}
+           GROUP BY subject, predicate
+           HAVING change_count > 1
+           ORDER BY change_count DESC, avg_confidence ASC
+           LIMIT $${paramIndex}`
+        : `SELECT subject, predicate, COUNT(*) as change_count, AVG(confidence) as avg_confidence
+           FROM temporal_facts
+           ${where}
+           GROUP BY subject, predicate
+           HAVING change_count > 1
+           ORDER BY change_count DESC, avg_confidence ASC
+           LIMIT ?`
 
     return await all_async(sql, [...params, limit])
 }

@@ -2,6 +2,8 @@ import { all_async, run_async, q } from "../core/db";
 import { now } from "../utils";
 import { env } from "../core/cfg";
 
+const is_pg = env.metadata_backend === "postgres";
+
 type mem = {
     id: string;
     content?: string;
@@ -240,10 +242,15 @@ export const apply_decay = async () => {
 
     for (const seg of segments) {
         const segment = seg.segment;
-        const rows = await all_async(
-            "select id,content,summary,salience,decay_lambda,last_seen_at,updated_at,primary_sector,coactivations from memories where segment=?",
-            [segment],
-        );
+        const rows = is_pg
+            ? await all_async(
+                  "select id,content,summary,salience,decay_lambda,last_seen_at,updated_at,primary_sector,coactivations from memories where segment=$1",
+                  [segment],
+              )
+            : await all_async(
+                  "select id,content,summary,salience,decay_lambda,last_seen_at,updated_at,primary_sector,coactivations from memories where segment=?",
+                  [segment],
+              );
 
         const decay_ratio = env.decay_ratio;
         const batch_sz = Math.max(1, Math.floor(rows.length * decay_ratio));
@@ -312,7 +319,9 @@ export const apply_decay = async () => {
 
                                 if (new_vec.length < before_len) {
                                     await run_async(
-                                        "update vectors set vector=? where id=? and sector=?",
+                                        is_pg
+                                            ? "update vectors set v=$1 where id=$2::uuid and sector=$3"
+                                            : "update vectors set vector=? where id=? and sector=?",
                                         [JSON.stringify(new_vec), m.id, sector],
                                     );
                                     compressed = true;
@@ -321,7 +330,9 @@ export const apply_decay = async () => {
 
                                 if (new_summary !== (m.summary || "")) {
                                     await run_async(
-                                        "update memories set summary=? where id=?",
+                                        is_pg
+                                            ? "update memories set summary=$1 where id=$2::uuid"
+                                            : "update memories set summary=? where id=?",
                                         [new_summary, m.id],
                                     );
                                 }
@@ -334,11 +345,15 @@ export const apply_decay = async () => {
                         const sector = m.primary_sector || "semantic";
                         const fp = fingerprint_mem(m);
                         await run_async(
-                            "update vectors set vector=? where id=? and sector=?",
+                            is_pg
+                                ? "update vectors set v=$1 where id=$2::uuid and sector=$3"
+                                : "update vectors set vector=? where id=? and sector=?",
                             [JSON.stringify(fp.vector), m.id, sector],
                         );
                         await run_async(
-                            "update memories set summary=? where id=?",
+                            is_pg
+                                ? "update memories set summary=$1 where id=$2::uuid"
+                                : "update memories set summary=? where id=?",
                             [fp.summary, m.id],
                         );
                         fingerprinted = true;
@@ -348,7 +363,9 @@ export const apply_decay = async () => {
 
                     if (changed) {
                         await run_async(
-                            "update memories set salience=?,updated_at=? where id=?",
+                            is_pg
+                                ? "update memories set salience=$1,updated_at=$2 where id=$3::uuid"
+                                : "update memories set salience=?,updated_at=? where id=?",
                             [new_sal, now(), m.id],
                         );
                         tot_chg++;
@@ -396,7 +413,9 @@ export const on_query_hit = async (
                     const base = m.summary || m.content || "";
                     const new_vec = await reembed(base);
                     await run_async(
-                        "update vectors set vector=? where id=? and sector=?",
+                        is_pg
+                            ? "update vectors set v=$1 where id=$2::uuid and sector=$3"
+                            : "update vectors set vector=? where id=? and sector=?",
                         [JSON.stringify(new_vec), mem_id, sector],
                     );
                     updated = true;
@@ -408,7 +427,9 @@ export const on_query_hit = async (
     if (cfg.reinforce_on_query) {
         const new_sal = clamp_f((m.salience || 0.5) + 0.5, 0, 1);
         await run_async(
-            "update memories set salience=?,last_seen_at=? where id=?",
+            is_pg
+                ? "update memories set salience=$1,last_seen_at=$2 where id=$3::uuid"
+                : "update memories set salience=?,last_seen_at=? where id=?",
             [new_sal, now(), mem_id],
         );
         updated = true;

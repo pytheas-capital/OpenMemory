@@ -1,6 +1,9 @@
 import { run_async, get_async, all_async } from '../core/db'
+import { env } from '../core/cfg'
 import { TemporalFact, TemporalEdge } from './types'
 import { randomUUID } from 'crypto'
+
+const is_pg = env.metadata_backend === 'postgres'
 
 export const insert_fact = async (
     subject: string,
@@ -14,23 +17,38 @@ export const insert_fact = async (
     const now = Date.now()
     const valid_from_ts = valid_from.getTime()
 
-    const existing = await all_async(`
-        SELECT id, valid_from FROM temporal_facts 
-        WHERE subject = ? AND predicate = ? AND valid_to IS NULL
-        ORDER BY valid_from DESC
-    `, [subject, predicate])
+    const existing = is_pg
+        ? await all_async(`
+            SELECT id, valid_from FROM temporal_facts
+            WHERE subject = $1 AND predicate = $2 AND valid_to IS NULL
+            ORDER BY valid_from DESC
+        `, [subject, predicate])
+        : await all_async(`
+            SELECT id, valid_from FROM temporal_facts
+            WHERE subject = ? AND predicate = ? AND valid_to IS NULL
+            ORDER BY valid_from DESC
+        `, [subject, predicate])
 
     for (const old of existing) {
         if (old.valid_from < valid_from_ts) {
-            await run_async(`UPDATE temporal_facts SET valid_to = ? WHERE id = ?`, [valid_from_ts - 1, old.id])
+            await run_async(
+                is_pg
+                    ? `UPDATE temporal_facts SET valid_to = $1 WHERE id = $2`
+                    : `UPDATE temporal_facts SET valid_to = ? WHERE id = ?`,
+                [valid_from_ts - 1, old.id]
+            )
             console.error(`[TEMPORAL] Closed fact ${old.id} at ${new Date(valid_from_ts - 1).toISOString()}`) // Use stderr for MCP compatibility
         }
     }
 
-    await run_async(`
-        INSERT INTO temporal_facts (id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata)
-        VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)
-    `, [id, subject, predicate, object, valid_from_ts, confidence, now, metadata ? JSON.stringify(metadata) : null])
+    await run_async(
+        is_pg
+            ? `INSERT INTO temporal_facts (id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata)
+               VALUES ($1, $2, $3, $4, $5, NULL, $6, $7, $8)`
+            : `INSERT INTO temporal_facts (id, subject, predicate, object, valid_from, valid_to, confidence, last_updated, metadata)
+               VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        [id, subject, predicate, object, valid_from_ts, confidence, now, metadata ? JSON.stringify(metadata) : null]
+    )
 
     console.error(`[TEMPORAL] Inserted fact: ${subject} ${predicate} ${object} (from ${valid_from.toISOString()}, confidence=${confidence})`) // Use stderr for MCP compatibility
     return id
@@ -39,35 +57,51 @@ export const insert_fact = async (
 export const update_fact = async (id: string, confidence?: number, metadata?: Record<string, any>): Promise<void> => {
     const updates: string[] = []
     const params: any[] = []
+    let paramIndex = 1
 
     if (confidence !== undefined) {
-        updates.push('confidence = ?')
+        updates.push(is_pg ? `confidence = $${paramIndex++}` : 'confidence = ?')
         params.push(confidence)
     }
 
     if (metadata !== undefined) {
-        updates.push('metadata = ?')
+        updates.push(is_pg ? `metadata = $${paramIndex++}` : 'metadata = ?')
         params.push(JSON.stringify(metadata))
     }
 
-    updates.push('last_updated = ?')
+    updates.push(is_pg ? `last_updated = $${paramIndex++}` : 'last_updated = ?')
     params.push(Date.now())
 
     params.push(id)
 
     if (updates.length > 0) {
-        await run_async(`UPDATE temporal_facts SET ${updates.join(', ')} WHERE id = ?`, params)
+        await run_async(
+            is_pg
+                ? `UPDATE temporal_facts SET ${updates.join(', ')} WHERE id = $${paramIndex}`
+                : `UPDATE temporal_facts SET ${updates.join(', ')} WHERE id = ?`,
+            params
+        )
         console.error(`[TEMPORAL] Updated fact ${id}`) // Use stderr for MCP compatibility
     }
 }
 
 export const invalidate_fact = async (id: string, valid_to: Date = new Date()): Promise<void> => {
-    await run_async(`UPDATE temporal_facts SET valid_to = ?, last_updated = ? WHERE id = ?`, [valid_to.getTime(), Date.now(), id])
+    await run_async(
+        is_pg
+            ? `UPDATE temporal_facts SET valid_to = $1, last_updated = $2 WHERE id = $3`
+            : `UPDATE temporal_facts SET valid_to = ?, last_updated = ? WHERE id = ?`,
+        [valid_to.getTime(), Date.now(), id]
+    )
     console.error(`[TEMPORAL] Invalidated fact ${id} at ${valid_to.toISOString()}`) // Use stderr for MCP compatibility
 }
 
 export const delete_fact = async (id: string): Promise<void> => {
-    await run_async(`DELETE FROM temporal_facts WHERE id = ?`, [id])
+    await run_async(
+        is_pg
+            ? `DELETE FROM temporal_facts WHERE id = $1`
+            : `DELETE FROM temporal_facts WHERE id = ?`,
+        [id]
+    )
     console.error(`[TEMPORAL] Deleted fact ${id}`) // Use stderr for MCP compatibility
 }
 
@@ -82,17 +116,26 @@ export const insert_edge = async (
     const id = randomUUID()
     const valid_from_ts = valid_from.getTime()
 
-    await run_async(`
-        INSERT INTO temporal_edges (id, source_id, target_id, relation_type, valid_from, valid_to, weight, metadata)
-        VALUES (?, ?, ?, ?, ?, NULL, ?, ?)
-    `, [id, source_id, target_id, relation_type, valid_from_ts, weight, metadata ? JSON.stringify(metadata) : null])
+    await run_async(
+        is_pg
+            ? `INSERT INTO temporal_edges (id, source_id, target_id, relation_type, valid_from, valid_to, weight, metadata)
+               VALUES ($1, $2, $3, $4, $5, NULL, $6, $7)`
+            : `INSERT INTO temporal_edges (id, source_id, target_id, relation_type, valid_from, valid_to, weight, metadata)
+               VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`,
+        [id, source_id, target_id, relation_type, valid_from_ts, weight, metadata ? JSON.stringify(metadata) : null]
+    )
 
     console.log(`[TEMPORAL] Created edge: ${source_id} --[${relation_type}]--> ${target_id}`)
     return id
 }
 
 export const invalidate_edge = async (id: string, valid_to: Date = new Date()): Promise<void> => {
-    await run_async(`UPDATE temporal_edges SET valid_to = ? WHERE id = ?`, [valid_to.getTime(), id])
+    await run_async(
+        is_pg
+            ? `UPDATE temporal_edges SET valid_to = $1 WHERE id = $2`
+            : `UPDATE temporal_edges SET valid_to = ? WHERE id = ?`,
+        [valid_to.getTime(), id]
+    )
     console.log(`[TEMPORAL] Invalidated edge ${id}`)
 }
 
@@ -106,7 +149,7 @@ export const batch_insert_facts = async (facts: Array<{
 }>): Promise<string[]> => {
     const ids: string[] = []
 
-    await run_async('BEGIN TRANSACTION')
+    await run_async('BEGIN')
     try {
         for (const fact of facts) {
             const id = await insert_fact(
@@ -133,16 +176,27 @@ export const apply_confidence_decay = async (decay_rate: number = 0.01): Promise
     const now = Date.now()
     const one_day = 86400000
 
-    await run_async(`
-        UPDATE temporal_facts 
-        SET confidence = MAX(0.1, confidence * (1 - ? * ((? - valid_from) / ?)))
-        WHERE valid_to IS NULL AND confidence > 0.1
-    `, [decay_rate, now, one_day])
+    if (is_pg) {
+        await run_async(`
+            UPDATE temporal_facts
+            SET confidence = GREATEST(0.1, confidence * (1 - $1::double precision * (($2::bigint - valid_from) / $3::double precision)))
+            WHERE valid_to IS NULL AND confidence > 0.1
+        `, [decay_rate, now, one_day])
+        // PostgreSQL doesn't have changes() function, so we return 0 or could use RETURNING to count
+        console.log(`[TEMPORAL] Applied confidence decay (PostgreSQL mode)`)
+        return 0
+    } else {
+        await run_async(`
+            UPDATE temporal_facts
+            SET confidence = MAX(0.1, confidence * (1 - ? * ((? - valid_from) / ?)))
+            WHERE valid_to IS NULL AND confidence > 0.1
+        `, [decay_rate, now, one_day])
 
-    const result = await get_async(`SELECT changes() as changes`) as any
-    const changes = result?.changes || 0
-    console.log(`[TEMPORAL] Applied confidence decay to ${changes} facts`)
-    return changes
+        const result = await get_async(`SELECT changes() as changes`) as any
+        const changes = result?.changes || 0
+        console.log(`[TEMPORAL] Applied confidence decay to ${changes} facts`)
+        return changes
+    }
 }
 
 export const get_active_facts_count = async (): Promise<number> => {

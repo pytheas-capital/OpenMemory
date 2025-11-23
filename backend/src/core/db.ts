@@ -89,11 +89,24 @@ if (is_pg) {
     const w = `"${sc}"."openmemory_waypoints"`;
     const l = `"${sc}"."openmemory_embed_logs"`;
     const f = `"${sc}"."openmemory_memories_fts"`;
-    const s = `"${sc}"."stats"`;
+    const s = `"${sc}"."openmemory_stats"`;
     stats_table = s;
     const exec = async (sql: string, p: any[] = []) => {
         const c = cli || pg;
-        return (await c.query(sql, p)).rows;
+        try {
+            return (await c.query(sql, p)).rows;
+        } catch (error) {
+            console.error("[DB] Query error:", {
+                error: (error as Error).message,
+                sql: sql.substring(0, 200),
+                params: p.map((param, i) => ({
+                    index: i + 1,
+                    type: typeof param,
+                    value: param instanceof Buffer ? `Buffer(${param.length})` : String(param).substring(0, 50),
+                })),
+            });
+            throw error;
+        }
     };
     run_async = async (sql, p = []) => {
         await exec(sql, p);
@@ -221,51 +234,51 @@ if (is_pg) {
         ins_mem: {
             run: (...p) =>
                 run_async(
-                    `insert into ${m}(id,user_id,segment,content,simhash,primary_sector,tags,meta,created_at,updated_at,last_seen_at,salience,decay_lambda,version,mean_dim,mean_vec,compressed_vec,feedback_score) values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) on conflict(id) do update set user_id=excluded.user_id,segment=excluded.segment,content=excluded.content,simhash=excluded.simhash,primary_sector=excluded.primary_sector,tags=excluded.tags,meta=excluded.meta,created_at=excluded.created_at,updated_at=excluded.updated_at,last_seen_at=excluded.last_seen_at,salience=excluded.salience,decay_lambda=excluded.decay_lambda,version=excluded.version,mean_dim=excluded.mean_dim,mean_vec=excluded.mean_vec,compressed_vec=excluded.compressed_vec,feedback_score=excluded.feedback_score`,
+                    `insert into ${m}(id,user_id,segment,content,simhash,primary_sector,tags,meta,created_at,updated_at,last_seen_at,salience,decay_lambda,version,mean_dim,mean_vec,compressed_vec,feedback_score) values($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) on conflict(id) do update set user_id=excluded.user_id,segment=excluded.segment,content=excluded.content,simhash=excluded.simhash,primary_sector=excluded.primary_sector,tags=excluded.tags,meta=excluded.meta,created_at=excluded.created_at,updated_at=excluded.updated_at,last_seen_at=excluded.last_seen_at,salience=excluded.salience,decay_lambda=excluded.decay_lambda,version=excluded.version,mean_dim=excluded.mean_dim,mean_vec=excluded.mean_vec,compressed_vec=excluded.compressed_vec,feedback_score=excluded.feedback_score`,
                     p,
                 ),
         },
         upd_mean_vec: {
             run: (...p) =>
                 run_async(
-                    `update ${m} set mean_dim=$2,mean_vec=$3 where id=$1`,
+                    `update ${m} set mean_dim=$2,mean_vec=$3 where id=$1::uuid`,
                     p,
                 ),
         },
         upd_compressed_vec: {
             run: (...p) =>
-                run_async(`update ${m} set compressed_vec=$2 where id=$1`, p),
+                run_async(`update ${m} set compressed_vec=$2 where id=$1::uuid`, p),
         },
         upd_feedback: {
             run: (...p) =>
-                run_async(`update ${m} set feedback_score=$2 where id=$1`, p),
+                run_async(`update ${m} set feedback_score=$2 where id=$1::uuid`, p),
         },
         upd_seen: {
             run: (...p) =>
                 run_async(
-                    `update ${m} set last_seen_at=$2,salience=$3,updated_at=$4 where id=$1`,
+                    `update ${m} set last_seen_at=$2,salience=$3,updated_at=$4 where id=$1::uuid`,
                     p,
                 ),
         },
         upd_mem: {
             run: (...p) =>
                 run_async(
-                    `update ${m} set content=$1,tags=$2,meta=$3,updated_at=$4,version=version+1 where id=$5`,
+                    `update ${m} set content=$1,tags=$2,meta=$3,updated_at=$4,version=version+1 where id=$5::uuid`,
                     p,
                 ),
         },
         upd_mem_with_sector: {
             run: (...p) =>
                 run_async(
-                    `update ${m} set content=$1,primary_sector=$2,tags=$3,meta=$4,updated_at=$5,version=version+1 where id=$6`,
+                    `update ${m} set content=$1,primary_sector=$2,tags=$3,meta=$4,updated_at=$5,version=version+1 where id=$6::uuid`,
                     p,
                 ),
         },
         del_mem: {
-            run: (...p) => run_async(`delete from ${m} where id=$1`, p),
+            run: (...p) => run_async(`delete from ${m} where id=$1::uuid`, p),
         },
         get_mem: {
-            get: (id) => get_async(`select * from ${m} where id=$1`, [id]),
+            get: (id) => get_async(`select * from ${m} where id=$1::uuid`, [id]),
         },
         get_mem_by_simhash: {
             get: (simhash) =>
@@ -318,20 +331,20 @@ if (is_pg) {
         ins_vec: {
             run: (...p) =>
                 run_async(
-                    `insert into ${v}(id,sector,user_id,v,dim) values($1,$2,$3,$4,$5) on conflict(id,sector) do update set user_id=excluded.user_id,v=excluded.v,dim=excluded.dim`,
+                    `insert into ${v}(id,sector,user_id,v,dim) values($1::uuid,$2,$3,$4,$5) on conflict(id,sector) do update set user_id=excluded.user_id,v=excluded.v,dim=excluded.dim`,
                     p,
                 ),
         },
         get_vec: {
             get: (id, sector) =>
-                get_async(`select v,dim from ${v} where id=$1 and sector=$2`, [
+                get_async(`select v,dim from ${v} where id=$1::uuid and sector=$2`, [
                     id,
                     sector,
                 ]),
         },
         get_vecs_by_id: {
             all: (id) =>
-                all_async(`select sector,v,dim from ${v} where id=$1`, [id]),
+                all_async(`select sector,v,dim from ${v} where id=$1::uuid`, [id]),
         },
         get_vecs_by_sector: {
             all: (sector) =>
@@ -342,7 +355,7 @@ if (is_pg) {
         get_vecs_batch: {
             all: (ids: string[], sector: string) => {
                 if (!ids.length) return Promise.resolve([]);
-                const ph = ids.map((_, i) => `$${i + 2}`).join(",");
+                const ph = ids.map((_, i) => `$${i + 2}::uuid`).join(",");
                 return all_async(
                     `select id,v,dim from ${v} where sector=$1 and id in (${ph})`,
                     [sector, ...ids],
@@ -350,11 +363,11 @@ if (is_pg) {
             },
         },
         del_vec: {
-            run: (...p) => run_async(`delete from ${v} where id=$1`, p),
+            run: (...p) => run_async(`delete from ${v} where id=$1::uuid`, p),
         },
         del_vec_sector: {
             run: (...p) =>
-                run_async(`delete from ${v} where id=$1 and sector=$2`, p),
+                run_async(`delete from ${v} where id=$1::uuid and sector=$2`, p),
         },
         ins_waypoint: {
             run: (...p) =>
@@ -788,11 +801,19 @@ export const log_maint_op = async (
     cnt = 1,
 ) => {
     try {
-        await run_async("insert into stats(type,count,ts) values(?,?,?)", [
-            type,
-            cnt,
-            Date.now(),
-        ]);
+        if (is_pg) {
+            await run_async(`insert into ${stats_table}(type,count,ts) values($1,$2,$3)`, [
+                type,
+                cnt,
+                Date.now(),
+            ]);
+        } else {
+            await run_async("insert into stats(type,count,ts) values(?,?,?)", [
+                type,
+                cnt,
+                Date.now(),
+            ]);
+        }
     } catch (e) {
         console.error("[DB] Maintenance log error:", e);
     }

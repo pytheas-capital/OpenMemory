@@ -27,7 +27,7 @@ spec:
               echo "PostgreSQL is ready!";
       containers:
         - name: openmemory
-          image: teknologista/openmemory:1.2.0
+          image: teknologista/openmemory-backend:1.2.0
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

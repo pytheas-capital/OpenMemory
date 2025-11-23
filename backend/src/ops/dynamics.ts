@@ -1,6 +1,9 @@
-import { all_async, run_async, get_async, q } from "../core/db";
+import { all_async, run_async, get_async, q, memories_table } from "../core/db";
+import { env } from "../core/cfg";
 import { now } from "../utils";
 import { cosineSimilarity } from "../memory/embed";
+
+const is_pg = env.metadata_backend === "postgres";
 
 export const ALPHA_LEARNING_RATE_FOR_RECALL_REINFORCEMENT = 0.15;
 export const BETA_LEARNING_RATE_FOR_EMOTIONAL_FREQUENCY = 0.2;
@@ -117,7 +120,9 @@ export async function propagateAssociativeReinforcementToLinkedNodes(
     const ups: Array<{ node_id: string; new_salience: number }> = [];
     for (const wp of wps) {
         const ld = (await get_async(
-            "select salience from memories where id=?",
+            is_pg
+                ? "select salience from memories where id=$1::uuid"
+                : "select salience from memories where id=?",
             [wp.target_id],
         )) as any;
         if (ld) {
@@ -152,7 +157,7 @@ export async function determineEnergyBasedRetrievalThreshold(
 
 export async function applyDualPhaseDecayToAllMemories(): Promise<void> {
     const mems = await all_async(
-        "select id,salience,decay_lambda,last_seen_at,updated_at,created_at from memories",
+        `select id,salience,decay_lambda,last_seen_at,updated_at,created_at from ${memories_table}`,
     );
     const ts = now();
     const ops = mems.map(async (m: any) => {
@@ -161,7 +166,9 @@ export async function applyDualPhaseDecayToAllMemories(): Promise<void> {
         const rt = await calculateDualPhaseDecayMemoryRetention(td);
         const nsal = m.salience * rt;
         await run_async(
-            "update memories set salience=?,updated_at=? where id=?",
+            is_pg
+                ? "update memories set salience=$1,updated_at=$2 where id=$3::uuid"
+                : "update memories set salience=?,updated_at=? where id=?",
             [Math.max(0, nsal), ts, m.id],
         );
     });
@@ -237,7 +244,7 @@ export async function retrieveMemoriesWithEnergyThresholding(
     me: number,
 ): Promise<any[]> {
     const mems = (await all_async(
-        "select id,content,primary_sector,salience,mean_vec from memories where salience>0.01",
+        `select id,content,primary_sector,salience,mean_vec from ${memories_table} where salience>0.01`,
     )) as any[];
     const sc = new Map<string, number>();
     for (const m of mems) {

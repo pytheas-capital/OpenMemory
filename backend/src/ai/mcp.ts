@@ -176,30 +176,47 @@ export const create_mcp_srv = () => {
                 ),
         },
         async ({ content, tags, metadata, user_id }) => {
-            const u = uid(user_id);
-            const res = await add_hsg_memory(
-                content,
-                j(tags || []),
-                metadata,
-                u,
-            );
-            if (u)
-                update_user_summary(u).catch((err) =>
-                    console.error("[MCP] user summary update failed:", err),
+            try {
+                console.log("[MCP] openmemory_store called with:", {
+                    content_length: content.length,
+                    tags: tags || [],
+                    has_metadata: !!metadata,
+                    user_id: user_id || null,
+                });
+                const u = uid(user_id);
+                const res = await add_hsg_memory(
+                    content,
+                    j(tags || []),
+                    metadata,
+                    u,
                 );
-            const txt = `Stored memory ${res.id} (primary=${res.primary_sector}) across sectors: ${res.sectors.join(", ")}${u ? ` [user=${u}]` : ""}`;
-            const payload = {
-                id: res.id,
-                primary_sector: res.primary_sector,
-                sectors: res.sectors,
-                user_id: u ?? null,
-            };
-            return {
-                content: [
-                    { type: "text", text: txt },
-                    { type: "text", text: JSON.stringify(payload, null, 2) },
-                ],
-            };
+                console.log("[MCP] Memory stored successfully:", {
+                    id: res.id,
+                    primary_sector: res.primary_sector,
+                    sectors: res.sectors,
+                });
+                if (u)
+                    update_user_summary(u).catch((err) =>
+                        console.error("[MCP] user summary update failed:", err),
+                    );
+                const txt = `Stored memory ${res.id} (primary=${res.primary_sector}) across sectors: ${res.sectors.join(", ")}${u ? ` [user=${u}]` : ""}`;
+                const payload = {
+                    id: res.id,
+                    primary_sector: res.primary_sector,
+                    sectors: res.sectors,
+                    user_id: u ?? null,
+                };
+                return {
+                    content: [
+                        { type: "text", text: txt },
+                        { type: "text", text: JSON.stringify(payload, null, 2) },
+                    ],
+                };
+            } catch (error) {
+                console.error("[MCP] openmemory_store error:", error);
+                console.error("[MCP] Error stack:", (error as Error).stack);
+                throw error;
+            }
         },
     );
 
