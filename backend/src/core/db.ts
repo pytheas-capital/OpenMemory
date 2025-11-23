@@ -59,6 +59,7 @@ let transaction: {
 };
 let q: q_type;
 let memories_table: string;
+let stats_table: string;
 
 const is_pg = env.metadata_backend === "postgres";
 
@@ -88,6 +89,8 @@ if (is_pg) {
     const w = `"${sc}"."openmemory_waypoints"`;
     const l = `"${sc}"."openmemory_embed_logs"`;
     const f = `"${sc}"."openmemory_memories_fts"`;
+    const s = `"${sc}"."stats"`;
+    stats_table = s;
     const exec = async (sql: string, p: any[] = []) => {
         const c = cli || pg;
         return (await c.query(sql, p)).rows;
@@ -146,6 +149,15 @@ if (is_pg) {
                 await pg.query("SELECT 1");
             } else throw err;
         }
+        // Create schema if it doesn't exist (skip for 'public' as it exists by default)
+        if (sc !== "public") {
+            try {
+                await pg.query(`CREATE SCHEMA IF NOT EXISTS "${sc}"`);
+                console.log(`[DB] Ensured schema "${sc}" exists`);
+            } catch (e: any) {
+                console.error(`[DB] Schema creation warning:`, e.message);
+            }
+        }
         await pg.query(
             `create table if not exists ${m}(id uuid primary key,user_id text,segment integer default 0,content text not null,simhash text,primary_sector text not null,tags text,meta text,created_at bigint,updated_at bigint,last_seen_at bigint,salience double precision,decay_lambda double precision,version integer default 1,mean_dim integer,mean_vec bytea,compressed_vec bytea,feedback_score double precision default 0)`,
         );
@@ -160,6 +172,9 @@ if (is_pg) {
         );
         await pg.query(
             `create table if not exists "${sc}"."openmemory_users"(user_id text primary key,summary text,reflection_count integer default 0,created_at bigint,updated_at bigint)`,
+        );
+        await pg.query(
+            `create table if not exists ${s}(id serial primary key,type text not null,count integer default 1,ts bigint not null)`,
         );
         await pg.query(
             `create index if not exists openmemory_memories_sector_idx on ${m}(primary_sector)`,
@@ -178,6 +193,12 @@ if (is_pg) {
         );
         await pg.query(
             `create index if not exists openmemory_waypoints_user_idx on ${w}(user_id)`,
+        );
+        await pg.query(
+            `create index if not exists stats_ts_idx on ${s}(ts)`,
+        );
+        await pg.query(
+            `create index if not exists stats_type_idx on ${s}(type)`,
         );
         ready = true;
     };
@@ -519,6 +540,7 @@ if (is_pg) {
         );
     });
     memories_table = "memories";
+    stats_table = "stats";
     const exec = (sql: string, p: any[] = []) =>
         new Promise<void>((ok, no) =>
             db.run(sql, p, (err) => (err ? no(err) : ok())),
@@ -776,4 +798,4 @@ export const log_maint_op = async (
     }
 };
 
-export { q, transaction, all_async, get_async, run_async, memories_table };
+export { q, transaction, all_async, get_async, run_async, memories_table, stats_table };

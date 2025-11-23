@@ -1,4 +1,4 @@
-import { q, all_async, run_async } from "../../core/db";
+import { q, all_async, run_async, stats_table } from "../../core/db";
 import { env } from "../../core/cfg";
 import * as fs from "fs";
 import * as path from "path";
@@ -13,11 +13,19 @@ let reqz = {
 
 const log_metric = async (type: string, value: number) => {
     try {
-        await run_async("insert into stats(type,count,ts) values(?,?,?)", [
-            type,
-            value,
-            Date.now(),
-        ]);
+        if (is_pg) {
+            await run_async(`insert into ${stats_table}(type,count,ts) values($1,$2,$3)`, [
+                type,
+                value,
+                Date.now(),
+            ]);
+        } else {
+            await run_async("insert into stats(type,count,ts) values(?,?,?)", [
+                type,
+                value,
+                Date.now(),
+            ]);
+        }
     } catch (e) {
         console.error("[metrics] log err:", e);
     }
@@ -112,14 +120,24 @@ export function dash(app: any) {
 
             // Calculate QPS stats from database (last hour)
             const hour_ago = Date.now() - 60 * 60 * 1000;
-            const qps_data = await all_async(
-                "SELECT count, ts FROM stats WHERE type=? AND ts > ? ORDER BY ts DESC",
-                ["qps", hour_ago],
-            );
-            const err_data = await all_async(
-                "SELECT COUNT(*) as total FROM stats WHERE type=? AND ts > ?",
-                ["error", hour_ago],
-            );
+            const qps_data = is_pg
+                ? await all_async(
+                      `SELECT count, ts FROM ${stats_table} WHERE type=$1 AND ts > $2 ORDER BY ts DESC`,
+                      ["qps", hour_ago],
+                  )
+                : await all_async(
+                      "SELECT count, ts FROM stats WHERE type=? AND ts > ? ORDER BY ts DESC",
+                      ["qps", hour_ago],
+                  );
+            const err_data = is_pg
+                ? await all_async(
+                      `SELECT COUNT(*) as total FROM ${stats_table} WHERE type=$1 AND ts > $2`,
+                      ["error", hour_ago],
+                  )
+                : await all_async(
+                      "SELECT COUNT(*) as total FROM stats WHERE type=? AND ts > ?",
+                      ["error", hour_ago],
+                  );
 
             const peak_qps =
                 qps_data.length > 0
@@ -257,13 +275,21 @@ export function dash(app: any) {
         try {
             const hrs = parseInt(req.query.hours || "24");
             const strt = Date.now() - hrs * 60 * 60 * 1000;
-            const tl = await all_async(
-                `
+            const tl = is_pg
+                ? await all_async(
+                      `
+                SELECT primary_sector, to_char(to_timestamp(created_at/1000), 'HH24:00') as hour, COUNT(*) as count
+                FROM memories WHERE created_at > $1 GROUP BY primary_sector, to_char(to_timestamp(created_at/1000), 'HH24:00') ORDER BY hour
+            `,
+                      [strt],
+                  )
+                : await all_async(
+                      `
                 SELECT primary_sector, strftime('%H:00', datetime(created_at/1000, 'unixepoch')) as hour, COUNT(*) as count
                 FROM memories WHERE created_at > ? GROUP BY primary_sector, hour ORDER BY hour
             `,
-                [strt],
-            );
+                      [strt],
+                  );
             res.json({ timeline: tl });
         } catch (e: any) {
             res.status(500).json({ err: "internal", message: e.message });
@@ -299,9 +325,23 @@ export function dash(app: any) {
             const hrs = parseInt(req.query.hours || "24");
             const strt = Date.now() - hrs * 60 * 60 * 1000;
 
-            const ops = await all_async(
-                `
+            const ops = is_pg
+                ? await all_async(
+                      `
                 SELECT 
+                    type,
+                    to_char(to_timestamp(ts/1000), 'HH24:00') as hour,
+                    SUM(count) as cnt
+                FROM ${stats_table}
+                WHERE ts > $1
+                GROUP BY type, to_char(to_timestamp(ts/1000), 'HH24:00')
+                ORDER BY hour
+            `,
+                      [strt],
+                  )
+                : await all_async(
+                      `
+                SELECT
                     type,
                     strftime('%H:00', datetime(ts/1000, 'unixepoch', 'localtime')) as hour,
                     SUM(count) as cnt
@@ -310,15 +350,22 @@ export function dash(app: any) {
                 GROUP BY type, hour
                 ORDER BY hour
             `,
-                [strt],
-            );
+                      [strt],
+                  );
 
-            const totals = await all_async(
-                `
+            const totals = is_pg
+                ? await all_async(
+                      `
+                SELECT type, SUM(count) as total FROM ${stats_table} WHERE ts > $1 GROUP BY type
+            `,
+                      [strt],
+                  )
+                : await all_async(
+                      `
                 SELECT type, SUM(count) as total FROM stats WHERE ts > ? GROUP BY type
             `,
-                [strt],
-            );
+                      [strt],
+                  );
 
             const by_hr: Record<string, any> = {};
             for (const op of ops) {

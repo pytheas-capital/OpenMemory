@@ -28,6 +28,7 @@ spec:
       containers:
         - name: openmemory
           image: teknologista/openmemory:1.2.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 8080
               name: http
