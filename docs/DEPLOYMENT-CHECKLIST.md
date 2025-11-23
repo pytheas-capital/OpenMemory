@@ -28,20 +28,21 @@
 
 ## Deployment Steps
 
-### Step 1: Create Basic Auth Secret
+### Step 1: Create Dashboard User
 ```bash
 cd /Users/eric/Dev/OpenMemory/k8s
 
 # Create initial admin user (will prompt for password)
-./scripts/create-basic-auth.sh admin
+./scripts/create-dashboard-user.sh admin admin@example.com
 
-# Verify secret created
-kubectl get secret basic-auth -n openmemory
+# Verify user created in database
+kubectl exec -n openmemory deployment/openmemory -- \
+  psql -U postgres -d openmemory -c "SELECT email FROM dashboard_users;"
 ```
 
 **Expected Output:**
 ```
-Secret/basic-auth created
+User created: admin (admin@example.com)
 ```
 
 ### Step 2: Deploy to Kubernetes
@@ -61,7 +62,7 @@ kubectl wait --for=condition=ready pod -l app=postgres -n openmemory --timeout=3
 - StatefulSet: `postgres`
 - Services: `openmemory-service`, `dashboard-service`, `postgres-service`
 - Ingress: `openmemory-ingress`
-- Secrets: `openmemory-secrets`, `basic-auth`
+- Secrets: `openmemory-secrets`, `nextauth-secret`
 - ConfigMap: `openmemory-config`
 - PVCs: `openmemory-data`, `postgres-data`
 
@@ -113,18 +114,19 @@ curl https://memory.treso2.com/health
 {"status":"healthy","version":"1.2.0"}
 ```
 
-### Test 2: Dashboard Access (Basic Auth Required)
+### Test 2: Dashboard Access (NextAuth.js JWT Required)
 ```bash
-# Should return 401 without credentials
+# Should return 200 and show login page
 curl -I https://memory.treso2.com/ui
 
-# Should return 200 with credentials
-curl -u admin:YOUR_PASSWORD https://memory.treso2.com/ui
+# Access dashboard in browser
+open https://memory.treso2.com/ui
+# Login with: admin@example.com / YOUR_PASSWORD
 ```
 
 **Expected:**
-- Without credentials: `HTTP/2 401`
-- With credentials: `HTTP/2 200`
+- Without session: Redirects to `/ui/auth/signin`
+- With valid session: Shows dashboard
 
 ### Test 3: API Access (API Key Required, No Browser Auth)
 ```bash
@@ -145,9 +147,9 @@ curl -H "x-api-key: $API_KEY" \
 
 ### Test 4: Browser Access
 1. Open browser: `https://memory.treso2.com/ui`
-2. Should see basic auth prompt: "OpenMemory Dashboard - Authentication Required"
-3. Enter username: `admin` and password
-4. Dashboard should load successfully
+2. Should see login page with email/password form
+3. Enter email: `admin@example.com` and password
+4. Dashboard should load successfully with JWT session
 
 ### Test 5: MCP Server (For Claude Code)
 ```bash
@@ -164,25 +166,25 @@ MCP server information or 200 OK
 ### Add User
 ```bash
 cd /Users/eric/Dev/OpenMemory/k8s
-./scripts/add-user.sh john
+./scripts/create-dashboard-user.sh john john@example.com
 # Enter password when prompted
 ```
 
 ### Remove User
 ```bash
-./scripts/remove-user.sh john
+./scripts/delete-dashboard-user.sh john@example.com
 ```
 
 ### List Users
 ```bash
-./scripts/list-users.sh
+./scripts/list-dashboard-users.sh
 ```
 
 ### Update Password
 ```bash
-# Remove and re-add user
-./scripts/remove-user.sh admin
-./scripts/create-basic-auth.sh admin
+# Use the update script
+./scripts/update-dashboard-password.sh admin@example.com
+# Enter new password when prompted
 ```
 
 ## Monitoring Commands
@@ -240,16 +242,17 @@ kubectl get events -n openmemory --sort-by='.lastTimestamp'
 kubectl logs -n openmemory <pod-name> --previous
 ```
 
-### Issue: Dashboard 401 Errors
+### Issue: Dashboard Authentication Errors
 ```bash
-# Verify basic-auth secret
-kubectl get secret basic-auth -n openmemory -o yaml
+# Verify NextAuth secret
+kubectl get secret nextauth-secret -n openmemory -o yaml
 
-# Check secret data
-kubectl get secret basic-auth -n openmemory -o jsonpath='{.data.auth}' | base64 -d
+# Check dashboard users in database
+kubectl exec -n openmemory deployment/openmemory -- \
+  psql -U postgres -d openmemory -c "SELECT email, created_at FROM dashboard_users;"
 
-# Verify ingress annotations
-kubectl get ingress openmemory-ingress -n openmemory -o yaml | grep auth
+# Check dashboard logs for auth errors
+kubectl logs -n openmemory -l app=dashboard --tail=50 | grep -i auth
 ```
 
 ### Issue: CORS Errors
@@ -349,9 +352,9 @@ kubectl apply -k .
 ## Documentation References
 
 - Full Deployment Guide: `k8s/README-AUTHENTICATION.md`
-- nginx-ingress Auth Explanation: `k8s/NGINX-INGRESS-AUTH.md`
 - Implementation Summary: `IMPLEMENTATION-SUMMARY.md`
-- Architecture Plan: `plans/dashboard-basic-auth-k8s-nginx-ingress.md`
+- Architecture Plan: `plans/dashboard-nextauth-jwt-migration.md`
+- Migration Guide: See git history for Basic Auth to NextAuth migration
 
 ## Support
 

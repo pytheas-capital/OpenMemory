@@ -9,14 +9,14 @@
 
 ## 📋 What Was Implemented
 
-### ✅ Dashboard Authentication with nginx-ingress
-- HTTP Basic Authentication for dashboard UI (`/ui`)
+### ✅ Dashboard Authentication with NextAuth.js JWT
+- NextAuth.js JWT session authentication for dashboard UI (`/ui`)
 - API key authentication for backend API (`/`)
-- Selective path-based authentication
-- User management scripts
+- PostgreSQL-backed user management
+- Secure session handling with HTTP-only cookies
 
 ### ✅ Path-Based Routing
-- **Dashboard UI**: `https://memory.treso2.com/ui` (requires username/password)
+- **Dashboard UI**: `https://memory.treso2.com/ui` (requires email/password login)
 - **Backend API**: `https://memory.treso2.com/` (requires API key header)
 - **MCP Server**: `https://memory.treso2.com/mcp` (requires API key header)
 - **Health Check**: `https://memory.treso2.com/health` (no auth)
@@ -26,7 +26,9 @@
 - Rate limiting: 50 requests/second per IP
 - Security headers (XSS, frame options, etc.)
 - CORS configured for memory.treso2.com
-- API keys stored in Kubernetes secrets
+- API keys and NextAuth secrets stored in Kubernetes secrets
+- Bcrypt password hashing
+- JWT session tokens with HTTP-only cookies
 
 ### ✅ AI Tools Integration
 - Claude Code can connect to MCP server
@@ -54,10 +56,10 @@ k8s/
 ├── pvc-openmemory.yaml              # Backend persistent volume
 ├── kustomization.yaml               # Kustomize configuration
 └── scripts/
-    ├── create-basic-auth.sh         # Create initial admin user
-    ├── add-user.sh                  # Add additional users
-    ├── remove-user.sh               # Remove users
-    └── list-users.sh                # List all users
+    ├── create-dashboard-user.sh     # Create dashboard users
+    ├── delete-dashboard-user.sh     # Remove dashboard users
+    ├── list-dashboard-users.sh      # List all dashboard users
+    └── update-dashboard-password.sh # Update user passwords
 ```
 
 ---
@@ -72,8 +74,8 @@ cd /Users/eric/Dev/OpenMemory/k8s
 vim secret.yaml
 # Update: OM_API_KEY, POSTGRES_PASSWORD
 
-# 3. Create basic auth secret
-./scripts/create-basic-auth.sh admin
+# 3. Create dashboard user
+./scripts/create-dashboard-user.sh admin admin@example.com
 # Enter a strong password when prompted
 
 # 4. Deploy everything
@@ -132,13 +134,14 @@ curl https://memory.treso2.com/health
 {"status":"healthy","version":"1.2.0"}
 ```
 
-### 4. Test Dashboard (Browser Auth)
+### 4. Test Dashboard (JWT Session Auth)
 ```bash
-# Without credentials - should return 401
+# Without session - should return 200 and show login page
 curl -I https://memory.treso2.com/ui
 
-# With credentials - should return 200
-curl -u admin:YOUR_PASSWORD https://memory.treso2.com/ui
+# Open in browser and login
+open https://memory.treso2.com/ui
+# Login with: admin@example.com / YOUR_PASSWORD
 ```
 
 ### 5. Test API (API Key Auth, No Browser Auth)
@@ -160,9 +163,9 @@ curl -H "x-api-key: $API_KEY" \
 
 ### 6. Test in Browser
 1. Open: `https://memory.treso2.com/ui`
-2. Should see auth prompt: **"OpenMemory Dashboard - Authentication Required"**
-3. Enter username `admin` and your password
-4. Dashboard should load successfully
+2. Should see login page with email/password form
+3. Enter email `admin@example.com` and your password
+4. Dashboard should load successfully with JWT session
 
 ---
 
@@ -170,7 +173,7 @@ curl -H "x-api-key: $API_KEY" \
 
 | Service | URL | Authentication | Purpose |
 |---------|-----|----------------|---------|
-| **Dashboard** | https://memory.treso2.com/ui | Basic Auth (username/password) | Human users via browser |
+| **Dashboard** | https://memory.treso2.com/ui | NextAuth.js JWT (email/password) | Human users via browser |
 | **Backend API** | https://memory.treso2.com/ | API Key (`x-api-key` header) | CLI tools, integrations |
 | **MCP Server** | https://memory.treso2.com/mcp | API Key | Claude Code, AI tools |
 | **Health** | https://memory.treso2.com/health | None | Monitoring systems |
@@ -182,24 +185,23 @@ curl -H "x-api-key: $API_KEY" \
 ### Add User
 ```bash
 cd /Users/eric/Dev/OpenMemory/k8s
-./scripts/add-user.sh john
+./scripts/create-dashboard-user.sh john john@example.com
 # Enter password when prompted
 ```
 
 ### Remove User
 ```bash
-./scripts/remove-user.sh john
+./scripts/delete-dashboard-user.sh john@example.com
 ```
 
 ### List Users
 ```bash
-./scripts/list-users.sh
+./scripts/list-dashboard-users.sh
 ```
 
 ### Update Password
 ```bash
-./scripts/remove-user.sh admin
-./scripts/create-basic-auth.sh admin
+./scripts/update-dashboard-password.sh admin@example.com
 # Enter new password
 ```
 
@@ -311,16 +313,19 @@ kubectl describe pod <pod-name> -n openmemory
 kubectl logs -n openmemory <pod-name>
 ```
 
-### Issue: Dashboard 401 Unauthorized
+### Issue: Dashboard Login Fails
 ```bash
-# Verify basic-auth secret exists
-kubectl get secret basic-auth -n openmemory
+# Verify NextAuth secret exists
+kubectl get secret nextauth-secret -n openmemory
 
-# Check secret contents
-kubectl get secret basic-auth -n openmemory -o jsonpath='{.data.auth}' | base64 -d
+# Check dashboard users
+./scripts/list-dashboard-users.sh
 
-# Recreate if needed
-./scripts/create-basic-auth.sh admin
+# Check dashboard logs
+kubectl logs -n openmemory -l app=dashboard --tail=50
+
+# Recreate user if needed
+./scripts/create-dashboard-user.sh admin admin@example.com
 ```
 
 ### Issue: CORS Errors
@@ -350,9 +355,8 @@ kubectl logs -n cert-manager -l app=cert-manager
 - **Quick Start**: `QUICK-START.md`
 - **Deployment Checklist**: `DEPLOYMENT-CHECKLIST.md`
 - **Full Deployment Guide**: `k8s/README-AUTHENTICATION.md`
-- **nginx-ingress Authentication**: `k8s/NGINX-INGRESS-AUTH.md`
 - **Implementation Summary**: `IMPLEMENTATION-SUMMARY.md`
-- **Implementation Plan**: `plans/dashboard-basic-auth-k8s-nginx-ingress.md`
+- **Migration Plan**: `plans/dashboard-nextauth-jwt-migration.md`
 
 ---
 
@@ -439,11 +443,12 @@ kubectl logs -n cert-manager -l app=cert-manager
 ## 🔐 Security Notes
 
 - ✅ HTTPS enforced
-- ✅ Basic auth passwords hashed with bcrypt
+- ✅ Passwords hashed with bcrypt
+- ✅ JWT sessions with HTTP-only cookies
+- ✅ NextAuth secret stored in Kubernetes secrets
 - ✅ API keys stored in Kubernetes secrets
 - ✅ Rate limiting enabled (50 req/s)
 - ✅ Security headers configured
-- ✅ Selective authentication (UI vs API)
 - ⚠️ Remember to rotate passwords every 90 days
 - ⚠️ Monitor authentication logs regularly
 

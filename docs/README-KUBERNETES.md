@@ -22,7 +22,7 @@ Choose your starting point based on your needs:
 ## 🎯 What This Deployment Provides
 
 ### Authentication Model
-- **Dashboard UI** (`/ui`): HTTP Basic Authentication (username/password)
+- **Dashboard UI** (`/ui`): NextAuth.js JWT (email/password login)
 - **Backend API** (`/`): API Key Authentication (x-api-key header)
 - **MCP Server** (`/mcp`): API Key Authentication
 - **Health Check** (`/health`): No authentication
@@ -48,7 +48,7 @@ https://memory.treso2.com/health   → Health Check (no auth)
 
 ```bash
 cd /Users/eric/Dev/OpenMemory/k8s
-./scripts/create-basic-auth.sh admin
+./scripts/create-dashboard-user.sh admin admin@example.com
 kubectl apply -k .
 kubectl wait --for=condition=ready pod -l app=openmemory -n openmemory --timeout=300s
 ```
@@ -86,17 +86,17 @@ k8s/
 cd k8s
 
 # Create initial admin user
-./scripts/create-basic-auth.sh admin
+./scripts/create-dashboard-user.sh admin admin@example.com
 
 # Add more users
-./scripts/add-user.sh john
-./scripts/add-user.sh jane
+./scripts/create-dashboard-user.sh john john@example.com
+./scripts/create-dashboard-user.sh jane jane@example.com
 
 # List all users
-./scripts/list-users.sh
+./scripts/list-dashboard-users.sh
 
 # Remove a user
-./scripts/remove-user.sh john
+./scripts/delete-dashboard-user.sh john@example.com
 ```
 
 ## 🤖 Claude Code Integration
@@ -164,10 +164,11 @@ kubectl delete -k .
 
 ## 🚨 Troubleshooting
 
-### Dashboard 401 Error
+### Dashboard Login Error
 ```bash
-kubectl get secret basic-auth -n openmemory
-./scripts/create-basic-auth.sh admin  # Recreate if missing
+kubectl get secret nextauth-secret -n openmemory
+./scripts/list-dashboard-users.sh
+./scripts/create-dashboard-user.sh admin admin@example.com  # Recreate if missing
 ```
 
 ### API 401 Error
@@ -195,8 +196,8 @@ kubectl get configmap openmemory-config -n openmemory -o yaml
 Internet
    ↓
 nginx-ingress (memory.treso2.com)
-   ├─> /ui/** → Basic Auth → dashboard:3000
-   │   (Browser authentication required)
+   ├─> /ui/** → NextAuth JWT → dashboard:3000
+   │   (Login page with JWT session)
    │
    └─> /** → API Key Auth → backend:8080
        (Programmatic access: API, MCP, Health)
@@ -206,18 +207,19 @@ nginx-ingress (memory.treso2.com)
 
 **Dashboard Access:**
 1. User visits `https://memory.treso2.com/ui`
-2. Browser shows basic auth prompt
-3. User enters username/password
-4. nginx-ingress validates against basic-auth secret
-5. If valid, forwards to dashboard
+2. Dashboard shows login page (if no valid session)
+3. User enters email/password
+4. NextAuth.js validates credentials against PostgreSQL
+5. If valid, creates JWT session in HTTP-only cookie
+6. Dashboard loads with valid session
 
 **API Access:**
 1. Client calls `https://memory.treso2.com/api/...`
-2. No browser auth prompt (selective auth disabled for non-/ui paths)
+2. No authentication at ingress level
 3. Backend validates `x-api-key` header
 4. If valid, processes request
 
-**See [k8s/NGINX-INGRESS-AUTH.md](k8s/NGINX-INGRESS-AUTH.md) for detailed explanation.**
+**See [plans/dashboard-nextauth-jwt-migration.md](plans/dashboard-nextauth-jwt-migration.md) for implementation details.**
 
 ## 📊 Components
 
@@ -232,7 +234,8 @@ nginx-ingress (memory.treso2.com)
 ## 🔐 Security
 
 - ✅ HTTPS enforced (cert-manager + Let's Encrypt)
-- ✅ HTTP Basic Auth for dashboard (bcrypt hashed)
+- ✅ NextAuth.js JWT sessions with HTTP-only cookies
+- ✅ Bcrypt password hashing in PostgreSQL
 - ✅ API key authentication for backend
 - ✅ Rate limiting: 50 requests/second per IP
 - ✅ Security headers (XSS, frame options, etc.)

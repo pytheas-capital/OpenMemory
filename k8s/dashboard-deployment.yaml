@@ -25,6 +25,15 @@ spec:
             - containerPort: 3000
               name: http
           env:
+            # Next.js Configuration
+            - name: NODE_ENV
+              value: "production"
+            - name: PORT
+              value: "3000"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+
+            # Backend API Configuration
             - name: NEXT_PUBLIC_API_URL
               value: "https://memory.treso2.com"
             - name: NEXT_PUBLIC_API_KEY
@@ -32,12 +41,52 @@ spec:
                 secretKeyRef:
                   name: openmemory-secrets
                   key: OM_API_KEY
-            - name: NODE_ENV
-              value: "production"
-            - name: PORT
-              value: "3000"
-            - name: HOSTNAME
-              value: "0.0.0.0"
+
+            # NextAuth.js Configuration
+            - name: NEXTAUTH_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: openmemory-config
+                  key: NEXTAUTH_URL
+            - name: NEXTAUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: openmemory-secrets
+                  key: NEXTAUTH_SECRET
+
+            # PostgreSQL Connection (for NextAuth.js and user management)
+            - name: DATABASE_URL
+              value: "postgresql://$(OM_PG_USER):$(OM_PG_PASSWORD)@$(OM_PG_HOST):$(OM_PG_PORT)/$(OM_PG_DB)?schema=$(OM_PG_SCHEMA)"
+            - name: OM_PG_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: openmemory-config
+                  key: OM_PG_HOST
+            - name: OM_PG_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: openmemory-config
+                  key: OM_PG_PORT
+            - name: OM_PG_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: openmemory-config
+                  key: OM_PG_DB
+            - name: OM_PG_USER
+              valueFrom:
+                secretKeyRef:
+                  name: openmemory-secrets
+                  key: POSTGRES_USER
+            - name: OM_PG_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: openmemory-secrets
+                  key: POSTGRES_PASSWORD
+            - name: OM_PG_SCHEMA
+              valueFrom:
+                configMapKeyRef:
+                  name: openmemory-config
+                  key: OM_PG_SCHEMA
           resources:
             requests:
               memory: "256Mi"

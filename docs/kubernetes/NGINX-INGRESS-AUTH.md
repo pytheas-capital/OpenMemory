@@ -1,8 +1,14 @@
 # How nginx-ingress Basic Auth Works
 
-## Overview
+**⚠️ DEPRECATED**: This document describes the old Basic Auth implementation. OpenMemory now uses NextAuth.js JWT authentication.
 
-The nginx-ingress controller automatically handles Basic Authentication through Kubernetes annotations and secrets. Here's how it works:
+**For current implementation, see:** `plans/dashboard-nextauth-jwt-migration.md`
+
+---
+
+## Historical Overview
+
+The nginx-ingress controller automatically handles Basic Authentication through Kubernetes annotations and secrets. Here's how it worked:
 
 ## Architecture
 

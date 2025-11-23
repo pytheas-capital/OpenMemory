@@ -61,6 +61,40 @@ const migrations: Migration[] = [
       )`,
         ],
     },
+    {
+        version: "1.3.0",
+        desc: "Dashboard authentication system",
+        sqlite: [
+            `CREATE TABLE IF NOT EXISTS dashboard_users (
+                id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                name TEXT,
+                password_hash TEXT NOT NULL,
+                role TEXT DEFAULT 'user',
+                active INTEGER DEFAULT 1,
+                created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                last_login_at INTEGER
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_dashboard_users_email ON dashboard_users(email)`,
+            `CREATE INDEX IF NOT EXISTS idx_dashboard_users_active ON dashboard_users(active)`,
+        ],
+        postgres: [
+            `CREATE TABLE IF NOT EXISTS {schema}."dashboard_users" (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                email VARCHAR(255) UNIQUE NOT NULL,
+                name VARCHAR(255),
+                password_hash TEXT NOT NULL,
+                role VARCHAR(50) DEFAULT 'user',
+                active BOOLEAN DEFAULT true,
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL,
+                last_login_at BIGINT
+            )`,
+            `CREATE INDEX IF NOT EXISTS idx_dashboard_users_email ON {schema}."dashboard_users"(email)`,
+            `CREATE INDEX IF NOT EXISTS idx_dashboard_users_active ON {schema}."dashboard_users"(active)`,
+        ],
+    },
 ];
 
 async function get_db_version_sqlite(
@@ -127,17 +161,38 @@ async function run_sqlite_migration(
 ): Promise<void> {
     log(`Running migration: ${m.version} - ${m.desc}`);
 
-    const has_user_id = await check_column_exists_sqlite(
-        db,
-        "memories",
-        "user_id",
-    );
-    if (has_user_id) {
-        log(
-            `Migration ${m.version} already applied (user_id exists), skipping`,
+    // Check if migration already applied based on version
+    if (m.version === "1.2.0") {
+        const has_user_id = await check_column_exists_sqlite(
+            db,
+            "memories",
+            "user_id",
         );
-        await set_db_version_sqlite(db, m.version);
-        return;
+        if (has_user_id) {
+            log(
+                `Migration ${m.version} already applied (user_id exists), skipping`,
+            );
+            await set_db_version_sqlite(db, m.version);
+            return;
+        }
+    } else if (m.version === "1.3.0") {
+        // Check if dashboard_users table exists
+        const tableExists = await new Promise<boolean>((ok, no) => {
+            db.get(
+                `SELECT name FROM sqlite_master WHERE type='table' AND name='dashboard_users'`,
+                (err, row: any) => {
+                    if (err) return no(err);
+                    ok(!!row);
+                },
+            );
+        });
+        if (tableExists) {
+            log(
+                `Migration ${m.version} already applied (dashboard_users exists), skipping`,
+            );
+            await set_db_version_sqlite(db, m.version);
+            return;
+        }
     }
 
     for (const sql of m.sqlite) {
@@ -212,22 +267,44 @@ async function run_pg_migration(pool: Pool, m: Migration): Promise<void> {
     log(`Running migration: ${m.version} - ${m.desc}`);
 
     const sc = process.env.OM_PG_SCHEMA || "public";
-    const mt = process.env.OM_PG_TABLE || "openmemory_memories";
-    const has_user_id = await check_column_exists_pg(pool, mt, "user_id");
 
-    if (has_user_id) {
-        log(
-            `Migration ${m.version} already applied (user_id exists), skipping`,
+    // Check if migration already applied based on version
+    if (m.version === "1.2.0") {
+        const mt = process.env.OM_PG_TABLE || "openmemory_memories";
+        const has_user_id = await check_column_exists_pg(pool, mt, "user_id");
+
+        if (has_user_id) {
+            log(
+                `Migration ${m.version} already applied (user_id exists), skipping`,
+            );
+            await set_db_version_pg(pool, m.version);
+            return;
+        }
+    } else if (m.version === "1.3.0") {
+        // Check if dashboard_users table exists
+        const tableExists = await pool.query(
+            `SELECT EXISTS (
+                SELECT FROM information_schema.tables
+                WHERE table_schema = $1 AND table_name = 'dashboard_users'
+            )`,
+            [sc],
         );
-        await set_db_version_pg(pool, m.version);
-        return;
+        if (tableExists.rows[0].exists) {
+            log(
+                `Migration ${m.version} already applied (dashboard_users exists), skipping`,
+            );
+            await set_db_version_pg(pool, m.version);
+            return;
+        }
     }
 
+    const mt = process.env.OM_PG_TABLE || "openmemory_memories";
     const replacements: Record<string, string> = {
         "{m}": `"${sc}"."${mt}"`,
         "{v}": `"${sc}"."${process.env.OM_VECTOR_TABLE || "openmemory_vectors"}"`,
         "{w}": `"${sc}"."openmemory_waypoints"`,
         "{u}": `"${sc}"."openmemory_users"`,
+        "{schema}": `"${sc}"`,
     };
 
     for (let sql of m.postgres) {

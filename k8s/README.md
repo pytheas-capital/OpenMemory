@@ -22,12 +22,15 @@ Create your secrets file from the example template:
 # Copy the example file
 cp k8s/secret.yaml.example k8s/secret.yaml
 
-# Generate a secure API key
-openssl rand -base64 32
+# Generate secure keys
+openssl rand -base64 32  # For OM_API_KEY
+openssl rand -base64 32  # For POSTGRES_PASSWORD
+openssl rand -base64 32  # For NEXTAUTH_SECRET
 
 # Edit secret.yaml and update:
 # - OM_API_KEY (use the generated key above)
 # - POSTGRES_PASSWORD (generate another with: openssl rand -base64 32)
+# - NEXTAUTH_SECRET (for dashboard JWT sessions)
 # - OPENAI_API_KEY (your OpenAI API key)
 # - OM_OPENAI_API_KEY (same as OPENAI_API_KEY)
 # - Other provider keys based on your embedding provider choice

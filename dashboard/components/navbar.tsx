@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRuntimeConfig } from "@/lib/runtime-config"
 import { getFetchOptions } from "@/lib/api"
+import { UserMenu } from "@/components/UserMenu"
 
 export default function Navbar() {
     const [backendStatus, setBackendStatus] = useState<'online' | 'offline' | 'checking'>('checking')
@@ -54,7 +55,7 @@ export default function Navbar() {
                 </div>
 
                 <div className="flex items-center gap-2 mr-3">
-                    {}
+                    {/* Backend Status Indicator */}
                     <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-stone-900/50 border border-stone-800">
                         <div className="relative flex items-center">
                             <div className={`w-2 h-2 rounded-full ${backendStatus === 'online' ? 'bg-green-500 animate-pulse' :
@@ -68,7 +69,12 @@ export default function Navbar() {
                                 backendStatus === 'offline' ? 'Backend Offline' :
                                     'Checking...'}
                         </span>
-                    </div>                    <button className="rounded-xl p-2 flex justify-center hover:bg-stone-900/50 hover:text-stone-300 border border-stone-800">
+                    </div>
+
+                    {/* User Menu */}
+                    <UserMenu />
+
+                    <button className="rounded-xl p-2 flex justify-center hover:bg-stone-900/50 hover:text-stone-300 border border-stone-800">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="size-5">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
                         </svg>

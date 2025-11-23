@@ -2,11 +2,11 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
-import Sidebar from "@/components/sidebar";
-import Navbar from "@/components/navbar";
 import RuntimeConfigProvider from "@/components/RuntimeConfigProvider";
 import ConfigErrorBoundary from "@/components/ConfigErrorBoundary";
 import { getServerRuntimeConfig } from "@/lib/runtime-config";
+import { Providers } from "@/components/Providers";
+import { AuthenticatedLayout } from "@/components/AuthenticatedLayout";
 
 const geistSans = Geist({
     variable: "--font-geist-sans",
@@ -43,15 +43,15 @@ export default function RootLayout({
                 className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black text-stone-300`}
                 suppressHydrationWarning
             >
-                <ConfigErrorBoundary>
-                    <RuntimeConfigProvider config={config}>
-                        <Sidebar />
-                        <Navbar />
-                        <main className="ml-20 mt-20 p-4 min-h-screen transition-all duration-300">
-                            {children}
-                        </main>
-                    </RuntimeConfigProvider>
-                </ConfigErrorBoundary>
+                <Providers>
+                    <ConfigErrorBoundary>
+                        <RuntimeConfigProvider config={config}>
+                            <AuthenticatedLayout>
+                                {children}
+                            </AuthenticatedLayout>
+                        </RuntimeConfigProvider>
+                    </ConfigErrorBoundary>
+                </Providers>
             </body>
         </html>
     );

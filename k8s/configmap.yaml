@@ -19,6 +19,8 @@ data:
 
   # Dashboard Configuration
   NEXT_PUBLIC_API_URL: 'https://memory.treso2.com'
+  # NextAuth.js Configuration - Dashboard is served at /ui path
+  NEXTAUTH_URL: 'https://memory.treso2.com/ui'
 
   # Rate Limiting
   OM_RATE_LIMIT_ENABLED: 'true'

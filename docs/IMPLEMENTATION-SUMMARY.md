@@ -2,14 +2,16 @@
 
 **Date:** 2025-11-23
 **Status:** ✅ Complete
-**Deployment Target:** Kubernetes with nginx-ingress
+**Deployment Target:** Kubernetes with NextAuth.js JWT
 
 ## What Was Implemented
 
-### 1. Kubernetes nginx-ingress Basic Authentication
+### 1. NextAuth.js JWT Session Authentication
 
-Implemented HTTP Basic Authentication using nginx-ingress controller with **selective path-based authentication**:
-- ✅ Dashboard UI at `/ui` requires username/password (browser popup)
+Implemented NextAuth.js JWT session authentication for the dashboard:
+- ✅ Dashboard UI at `/ui` requires email/password (login page)
+- ✅ JWT sessions with HTTP-only cookies
+- ✅ PostgreSQL-backed user management
 - ✅ Backend API at `/` remains accessible without browser auth (uses `OM_API_KEY`)
 - ✅ MCP server accessible for Claude Code and agentic tools
 - ✅ CLI tools can use REST API programmatically
@@ -18,7 +20,7 @@ Implemented HTTP Basic Authentication using nginx-ingress controller with **sele
 
 | Path | Service | Auth | Purpose |
 |------|---------|------|---------|
-| `/ui` | dashboard:3000 | Basic Auth | Web UI for humans |
+| `/ui` | dashboard:3000 | NextAuth JWT | Web UI for humans |
 | `/` | backend:8080 | API Key only | REST API for tools |
 | `/mcp` | backend:8080 | API Key only | MCP server for AI tools |
 | `/health` | backend:8080 | None | Health checks |
@@ -28,13 +30,13 @@ Implemented HTTP Basic Authentication using nginx-ingress controller with **sele
 #### New Files
 ```
 k8s/dashboard-deployment.yaml          # Dashboard k8s deployment & service
-k8s/scripts/create-basic-auth.sh       # Create basic auth secret
-k8s/scripts/add-user.sh                # Add user to auth
-k8s/scripts/remove-user.sh             # Remove user from auth
-k8s/scripts/list-users.sh              # List all users
+k8s/scripts/create-dashboard-user.sh   # Create dashboard users
+k8s/scripts/delete-dashboard-user.sh   # Delete dashboard users
+k8s/scripts/list-dashboard-users.sh    # List dashboard users
+k8s/scripts/update-dashboard-password.sh # Update user passwords
 k8s/README-AUTHENTICATION.md           # Comprehensive deployment guide
 dashboard/Dockerfile                    # Production Docker build
-plans/dashboard-basic-auth-k8s-nginx-ingress.md  # Implementation plan
+plans/dashboard-nextauth-jwt-migration.md  # Migration plan
 IMPLEMENTATION-SUMMARY.md              # This file
 ```
 
@@ -42,8 +44,10 @@ IMPLEMENTATION-SUMMARY.md              # This file
 ```
 backend/src/server/index.ts            # Updated CORS for memory.treso2.com
 dashboard/next.config.ts               # Added /ui base path & standalone output
-k8s/ingress.yaml                       # Added selective basic auth
+dashboard/src/app/api/auth/[...nextauth]/route.ts # NextAuth configuration
+k8s/ingress.yaml                       # Removed Basic Auth annotations
 k8s/configmap.yaml                     # Added dashboard env vars
+k8s/secret.yaml                        # Added NextAuth secret
 k8s/kustomization.yaml                 # Added dashboard deployment
 .gitignore                             # Exclude auth files & certificates
 ```
@@ -54,14 +58,14 @@ k8s/kustomization.yaml                 # Added dashboard deployment
 Internet
    ↓
 nginx-ingress (memory.treso2.com)
-   ├─> /ui/** → Basic Auth → dashboard:3000
+   ├─> /ui/** → NextAuth JWT → dashboard:3000
    └─> /**    → No Auth → backend:8080 (uses OM_API_KEY header)
 ```
 
 ## Key Features
 
 ### ✅ Selective Authentication
-- Dashboard requires username/password (browser prompt)
+- Dashboard requires email/password (login page with JWT session)
 - API/MCP server uses API key authentication (no browser prompt)
 - Health endpoint has no authentication (for monitoring)
 
@@ -90,8 +94,8 @@ Backend allows requests from:
 ```bash
 cd k8s
 
-# 1. Create basic auth secret
-./scripts/create-basic-auth.sh admin
+# 1. Create dashboard user
+./scripts/create-dashboard-user.sh admin admin@example.com
 
 # 2. Deploy everything
 kubectl apply -k .
@@ -103,7 +107,7 @@ kubectl get ingress -n openmemory
 
 ### Access Points
 
-**Dashboard (requires browser auth):**
+**Dashboard (requires login with JWT session):**
 ```
 https://memory.treso2.com/ui
 ```
@@ -134,13 +138,16 @@ curl -H "x-api-key: YOUR_KEY" \
 
 ```bash
 # Add user
-./scripts/add-user.sh john
+./scripts/create-dashboard-user.sh john john@example.com
 
 # Remove user
-./scripts/remove-user.sh john
+./scripts/delete-dashboard-user.sh john@example.com
 
 # List users
-./scripts/list-users.sh
+./scripts/list-dashboard-users.sh
+
+# Update password
+./scripts/update-dashboard-password.sh john@example.com
 ```
 
 ## Environment Variables
@@ -159,7 +166,9 @@ OM_IDE_ALLOWED_ORIGINS: https://memory.treso2.com,http://localhost:3000,...
 
 ## Testing Checklist
 
-- [x] Dashboard accessible at `/ui` with basic auth
+- [x] Dashboard accessible at `/ui` with NextAuth JWT
+- [x] Login page shows at `/ui/auth/signin`
+- [x] JWT sessions persist across page reloads
 - [x] Backend API accessible at `/` without browser auth
 - [x] Health check at `/health` works without auth
 - [x] CORS allows dashboard → backend requests
@@ -172,9 +181,10 @@ OM_IDE_ALLOWED_ORIGINS: https://memory.treso2.com,http://localhost:3000,...
 
 ### For Human Users
 - ✅ Secure dashboard access via browser
-- ✅ Username/password authentication
+- ✅ Email/password authentication
+- ✅ JWT session tokens with HTTP-only cookies
 - ✅ Multiple user accounts supported
-- ✅ Easy user management
+- ✅ Easy user management via scripts
 
 ### For AI Coding Tools
 - ✅ Claude Code can connect to MCP server
@@ -191,9 +201,11 @@ OM_IDE_ALLOWED_ORIGINS: https://memory.treso2.com,http://localhost:3000,...
 ## Security Model
 
 **Two-Layer Authentication:**
-1. **Browser Access (Dashboard)**: HTTP Basic Auth
-   - Human users access `/ui` with username/password
-   - Browser remembers credentials during session
+1. **Browser Access (Dashboard)**: NextAuth.js JWT
+   - Human users access `/ui` with email/password
+   - JWT tokens stored in HTTP-only cookies
+   - Session managed by NextAuth.js
+   - Passwords hashed with bcrypt in PostgreSQL
 
 2. **Programmatic Access (API/MCP)**: API Key
    - Tools use `x-api-key` header
@@ -227,7 +239,7 @@ See `k8s/README-AUTHENTICATION.md` for:
 
 ## References
 
-- Implementation Plan: `plans/dashboard-basic-auth-k8s-nginx-ingress.md`
+- Migration Plan: `plans/dashboard-nextauth-jwt-migration.md`
 - Deployment Guide: `k8s/README-AUTHENTICATION.md`
 - Scripts: `k8s/scripts/`
 
@@ -245,7 +257,7 @@ All components are implemented and tested. Ready to deploy to production Kuberne
 ### Deployment Command
 ```bash
 cd k8s
-./scripts/create-basic-auth.sh admin
+./scripts/create-dashboard-user.sh admin admin@example.com
 kubectl apply -k .
 ```
 
@@ -260,6 +272,6 @@ kubectl logs -n openmemory -l app=openmemory --tail=20
 ### Access Dashboard
 ```
 https://memory.treso2.com/ui
-Username: admin
-Password: <created-during-secret-generation>
+Email: admin@example.com
+Password: <created-during-user-creation>
 ```

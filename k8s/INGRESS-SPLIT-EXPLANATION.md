@@ -1,6 +1,12 @@
 # Ingress Configuration - Split Approach
 
-## Why Split Ingresses?
+**⚠️ DEPRECATED**: This document describes the old Basic Auth approach using nginx-ingress snippets. OpenMemory now uses NextAuth.js JWT authentication.
+
+**See:** `plans/dashboard-nextauth-jwt-migration.md` for current implementation.
+
+---
+
+## Historical Context: Why Split Ingresses?
 
 The nginx-ingress controller in this cluster has **disabled configuration snippets** for security reasons. This is a common hardening measure to prevent potential code injection vulnerabilities.
 

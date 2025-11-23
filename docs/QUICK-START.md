@@ -16,7 +16,7 @@
 cd /Users/eric/Dev/OpenMemory/k8s
 
 # 2. Create admin user (will prompt for password)
-./scripts/create-basic-auth.sh admin
+./scripts/create-dashboard-user.sh admin admin@example.com
 
 # 3. Deploy everything
 kubectl apply -k .
@@ -30,7 +30,7 @@ kubectl wait --for=condition=ready pod -l app=dashboard -n openmemory --timeout=
 
 | Service | URL | Authentication |
 |---------|-----|----------------|
-| **Dashboard** | https://memory.treso2.com/ui | Basic Auth (username/password) |
+| **Dashboard** | https://memory.treso2.com/ui | NextAuth.js JWT (email/password) |
 | **Backend API** | https://memory.treso2.com/ | API Key (`x-api-key` header) |
 | **MCP Server** | https://memory.treso2.com/mcp | API Key |
 | **Health Check** | https://memory.treso2.com/health | None |
@@ -41,9 +41,9 @@ kubectl wait --for=condition=ready pod -l app=dashboard -n openmemory --timeout=
 # 1. Health check (no auth)
 curl https://memory.treso2.com/health
 
-# 2. Dashboard (browser auth)
+# 2. Dashboard (JWT session auth)
 open https://memory.treso2.com/ui
-# Username: admin
+# Email: admin@example.com
 # Password: <what you entered>
 
 # 3. API (programmatic access)
@@ -58,13 +58,13 @@ curl -H "x-api-key: $API_KEY" \
 
 ```bash
 # Add user
-./scripts/add-user.sh john
+./scripts/create-dashboard-user.sh john john@example.com
 
 # Remove user
-./scripts/remove-user.sh john
+./scripts/delete-dashboard-user.sh john@example.com
 
 # List users
-./scripts/list-users.sh
+./scripts/list-dashboard-users.sh
 ```
 
 ## Common Commands
@@ -113,14 +113,14 @@ kubectl get secret openmemory-secrets -n openmemory -o jsonpath='{.data.OM_API_K
 
 ```
 Internet → nginx-ingress (memory.treso2.com)
-   ├─> /ui/** → Basic Auth → dashboard:3000 (Browser Access)
+   ├─> /ui/** → NextAuth JWT → dashboard:3000 (Browser Access)
    └─> /**    → API Key Auth → backend:8080 (Programmatic Access)
 ```
 
 ## Key Features
 
 ✅ **Selective Authentication**
-- Dashboard UI requires username/password (browser prompt)
+- Dashboard UI requires email/password (login page with JWT session)
 - API/MCP server requires only API key (no browser auth)
 - Health endpoint has no authentication
 
@@ -143,13 +143,16 @@ Internet → nginx-ingress (memory.treso2.com)
 
 ## Troubleshooting
 
-### Dashboard 401 Error
+### Dashboard Login Error
 ```bash
-# Check basic-auth secret exists
-kubectl get secret basic-auth -n openmemory
+# Check NextAuth secret exists
+kubectl get secret nextauth-secret -n openmemory
 
-# Recreate if missing
-./scripts/create-basic-auth.sh admin
+# Check dashboard users
+./scripts/list-dashboard-users.sh
+
+# Recreate user if missing
+./scripts/create-dashboard-user.sh admin admin@example.com
 ```
 
 ### API 401 Error
@@ -177,8 +180,8 @@ kubectl logs -n openmemory <pod-name>
 
 - **Full Guide**: `k8s/README-AUTHENTICATION.md`
 - **Deployment Checklist**: `DEPLOYMENT-CHECKLIST.md`
-- **nginx-ingress Details**: `k8s/NGINX-INGRESS-AUTH.md`
 - **Implementation Summary**: `IMPLEMENTATION-SUMMARY.md`
+- **Migration Guide**: `plans/dashboard-nextauth-jwt-migration.md`
 
 ## Support
 

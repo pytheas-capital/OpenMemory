@@ -1,6 +1,14 @@
-# OpenMemory Kubernetes Deployment with Basic Authentication
+# OpenMemory Kubernetes Deployment with Authentication
 
-This guide covers deploying OpenMemory to Kubernetes with HTTP Basic Authentication for the dashboard UI while keeping the API and MCP server accessible for programmatic access.
+**⚠️ DEPRECATED**: This document describes the old Basic Auth implementation. OpenMemory now uses NextAuth.js JWT authentication.
+
+**For current implementation, see:** `plans/dashboard-nextauth-jwt-migration.md`
+
+---
+
+## Historical Context
+
+This guide covered deploying OpenMemory to Kubernetes with HTTP Basic Authentication for the dashboard UI while keeping the API and MCP server accessible for programmatic access.
 
 ## Architecture Overview
 

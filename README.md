@@ -108,7 +108,7 @@ This approach improves recall accuracy while reducing costs.
 
 ### Summary
 
-OpenMemory delivers **2–3× faster contextual recall**, **6–10× lower cost**, and **full transparency** compared to hosted "memory APIs" like Zep or Supermemory.  
+OpenMemory delivers **2–3× faster contextual recall**, **6–10× lower cost**, and **full transparency** compared to hosted "memory APIs" like Zep or Supermemory.
 Its **multi-sector cognitive model** allows explainable recall paths, hybrid embeddings (OpenAI / Gemini / AWS / Ollama / local), and real-time decay, making it ideal for developers seeking open, private, and interpretable long-term memory for LLMs.
 
 ---
@@ -949,7 +949,7 @@ Comprehensive documentation is available in the [docs/](./docs/) directory:
 - **[Claude Code Guide](docs/CLAUDE.md)** - Development with Claude Code
 
 ### 📁 Plans
-- **[Dashboard Authentication Plan](plans/dashboard-basic-auth-k8s-nginx-ingress.md)** - Implementation plan for K8s auth
+- **[Dashboard NextAuth Migration](plans/dashboard-nextauth-jwt-migration.md)** - NextAuth.js JWT migration plan
 
 **Full documentation index:** [docs/README.md](./docs/README.md)
 
@@ -972,7 +972,7 @@ Join our [Discord](https://discord.gg/P7HaRayqTh) to connect with other develope
 **OpenReason** - OpenReason is a reasoning engine that sits on top of any LLM provider.
 https://github.com/CaviraOSS/OpenReason
 
-**PageLM** - Transform study materials into quizzes, flashcards, notes, and podcasts.  
+**PageLM** - Transform study materials into quizzes, flashcards, notes, and podcasts.
 https://github.com/CaviraOSS/PageLM
 
 ---

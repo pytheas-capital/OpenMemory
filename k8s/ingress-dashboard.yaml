@@ -1,6 +1,6 @@
-# Dashboard Ingress - Requires HTTP Basic Authentication
+# Dashboard Ingress - NextAuth.js JWT Authentication
 # This ingress handles ONLY the dashboard UI at /ui path
-# Human users access this through browser and must authenticate with username/password
+# Authentication is handled by NextAuth.js with JWT tokens in secure cookies
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -11,19 +11,15 @@ metadata:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
 
-    # Security Model: VPN + Network-Level Protection
-    # Basic Auth disabled due to incompatibility with Next.js Server Components (RSC)
-    # RSC requests (_rsc query param) triggered on page navigation were causing auth loops
+    # Security Model: NextAuth.js JWT Authentication + TLS
+    # Authentication is now handled by NextAuth.js with JWT tokens stored in secure cookies
+    # - Session-based JWT authentication (compatible with Next.js Server Components)
+    # - User credentials stored in PostgreSQL database
+    # - Secure, HTTP-only cookies for session management
+    # - TLS encryption for all traffic
+    # - Backend API still requires x-api-key header (separate from dashboard auth)
     #
-    # Protection layers:
-    # 1. VPN network-level access control (primary)
-    # 2. TLS encryption
-    # 3. Backend API requires x-api-key header
-    #
-    # NOTE: If additional auth is needed, consider:
-    # - Session-based auth (cookies work with RSC)
-    # - OAuth/OIDC with session cookies
-    # - JWT tokens in cookies
+    # No nginx Basic Auth needed - NextAuth.js handles all authentication
 
     # File upload size
     nginx.ingress.kubernetes.io/proxy-body-size: "100m"
@@ -39,7 +35,7 @@ spec:
     - host: memory.treso2.com
       http:
         paths:
-          # Dashboard UI - requires Basic Auth
+          # Dashboard UI - requires NextAuth.js JWT authentication
           - path: /ui
             pathType: Prefix
             backend:
