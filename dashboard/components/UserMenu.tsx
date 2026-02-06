@@ -1,11 +1,13 @@
 "use client";
 
-import { useSession, signOut } from "next-auth/react";
+import { useSession, signOut } from "@/lib/auth-client";
+import { useRouter } from "next/navigation";
 import { LogOut, User, ChevronDown } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
 export function UserMenu() {
-  const { data: session, status } = useSession();
+  const { data: session, isPending } = useSession();
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -22,7 +24,7 @@ export function UserMenu() {
     };
   }, []);
 
-  if (status === "loading") {
+  if (isPending) {
     return (
       <div className="w-8 h-8 rounded-full bg-stone-800 animate-pulse" />
     );
@@ -68,9 +70,11 @@ export function UserMenu() {
 
           <div className="border-t border-stone-800">
             <button
-              onClick={() => {
+              onClick={async () => {
                 setIsOpen(false);
-                signOut({ callbackUrl: "/login" });
+                await signOut();
+                router.push("/login");
+                router.refresh();
               }}
               className="w-full px-4 py-2 text-sm text-red-400 hover:bg-red-900/20 flex items-center transition-colors"
             >

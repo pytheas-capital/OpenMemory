@@ -7,7 +7,7 @@ metadata:
     app: dashboard
     component: frontend
 spec:
-  replicas: 2
+  replicas: 1
   selector:
     matchLabels:
       app: dashboard
@@ -27,15 +27,15 @@ spec:
           env:
             # Next.js Configuration
             - name: NODE_ENV
-              value: "production"
+              value: 'production'
             - name: PORT
-              value: "3000"
+              value: '3000'
             - name: HOSTNAME
-              value: "0.0.0.0"
+              value: '0.0.0.0'
 
             # Backend API Configuration
             - name: NEXT_PUBLIC_API_URL
-              value: "https://memory.treso2.com"
+              value: 'https://memory.treso2.com'
             - name: NEXT_PUBLIC_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -56,7 +56,7 @@ spec:
 
             # PostgreSQL Connection (for NextAuth.js and user management)
             - name: DATABASE_URL
-              value: "postgresql://$(OM_PG_USER):$(OM_PG_PASSWORD)@$(OM_PG_HOST):$(OM_PG_PORT)/$(OM_PG_DB)?schema=$(OM_PG_SCHEMA)"
+              value: 'postgresql://$(OM_PG_USER):$(OM_PG_PASSWORD)@$(OM_PG_HOST):$(OM_PG_PORT)/$(OM_PG_DB)?schema=$(OM_PG_SCHEMA)'
             - name: OM_PG_HOST
               valueFrom:
                 configMapKeyRef:
@@ -89,14 +89,14 @@ spec:
                   key: OM_PG_SCHEMA
           resources:
             requests:
-              memory: "256Mi"
-              cpu: "100m"
+              memory: '256Mi'
+              cpu: '100m'
             limits:
-              memory: "512Mi"
-              cpu: "500m"
+              memory: '512Mi'
+              cpu: '500m'
           livenessProbe:
             httpGet:
-              path: /ui
+              path: /ui/health
               port: 3000
             initialDelaySeconds: 30
             periodSeconds: 10
@@ -104,7 +104,7 @@ spec:
             failureThreshold: 3
           readinessProbe:
             httpGet:
-              path: /ui
+              path: /ui/health
               port: 3000
             initialDelaySeconds: 10
             periodSeconds: 5

@@ -171,48 +171,16 @@ if (is_pg) {
                 console.error(`[DB] Schema creation warning:`, e.message);
             }
         }
-        await pg.query(
-            `create table if not exists ${m}(id uuid primary key,user_id text,segment integer default 0,content text not null,simhash text,primary_sector text not null,tags text,meta text,created_at bigint,updated_at bigint,last_seen_at bigint,salience double precision,decay_lambda double precision,version integer default 1,mean_dim integer,mean_vec bytea,compressed_vec bytea,feedback_score double precision default 0)`,
-        );
-        await pg.query(
-            `create table if not exists ${v}(id uuid,sector text,user_id text,v bytea,dim integer not null,primary key(id,sector))`,
-        );
-        await pg.query(
-            `create table if not exists ${w}(src_id text,dst_id text not null,user_id text,weight double precision not null,created_at bigint,updated_at bigint,primary key(src_id,user_id))`,
-        );
-        await pg.query(
-            `create table if not exists ${l}(id text primary key,model text,status text,ts bigint,err text)`,
-        );
-        await pg.query(
-            `create table if not exists "${sc}"."openmemory_users"(user_id text primary key,summary text,reflection_count integer default 0,created_at bigint,updated_at bigint)`,
-        );
-        await pg.query(
-            `create table if not exists ${s}(id serial primary key,type text not null,count integer default 1,ts bigint not null)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_memories_sector_idx on ${m}(primary_sector)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_memories_segment_idx on ${m}(segment)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_memories_simhash_idx on ${m}(simhash)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_memories_user_idx on ${m}(user_id)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_vectors_user_idx on ${v}(user_id)`,
-        );
-        await pg.query(
-            `create index if not exists openmemory_waypoints_user_idx on ${w}(user_id)`,
-        );
-        await pg.query(
-            `create index if not exists stats_ts_idx on ${s}(ts)`,
-        );
-        await pg.query(
-            `create index if not exists stats_type_idx on ${s}(type)`,
-        );
+
+        // Table creation is now handled by the migration system (backend/src/core/migrate.ts)
+        // Migration v1.0.0 creates core tables
+        // Migration v1.2.0 adds multi-user support
+        // Migration v1.3.0 adds dashboard_users table
+
+        // Just verify connection is working
+        await pg.query('SELECT 1');
+        console.log(`[DB] PostgreSQL connection established`);
+
         ready = true;
     };
     init().catch((err) => {
@@ -477,80 +445,11 @@ if (is_pg) {
         db.run("PRAGMA wal_autocheckpoint=20000");
         db.run("PRAGMA locking_mode=NORMAL"); // Changed from EXCLUSIVE to allow MCP access
         db.run("PRAGMA busy_timeout=5000"); // Increased timeout to handle concurrent access
-        db.run(
-            `create table if not exists memories(id text primary key,user_id text,segment integer default 0,content text not null,simhash text,primary_sector text not null,tags text,meta text,created_at integer,updated_at integer,last_seen_at integer,salience real,decay_lambda real,version integer default 1,mean_dim integer,mean_vec blob,compressed_vec blob,feedback_score real default 0)`,
-        );
-        db.run(
-            `create table if not exists vectors(id text not null,sector text not null,user_id text,v blob not null,dim integer not null,primary key(id,sector))`,
-        );
-        db.run(
-            `create table if not exists waypoints(src_id text,dst_id text not null,user_id text,weight real not null,created_at integer,updated_at integer,primary key(src_id,user_id))`,
-        );
-        db.run(
-            `create table if not exists embed_logs(id text primary key,model text,status text,ts integer,err text)`,
-        );
-        db.run(
-            `create table if not exists users(user_id text primary key,summary text,reflection_count integer default 0,created_at integer,updated_at integer)`,
-        );
-        db.run(
-            `create table if not exists stats(id integer primary key autoincrement,type text not null,count integer default 1,ts integer not null)`,
-        );
-        db.run(
-            `create table if not exists temporal_facts(id text primary key,subject text not null,predicate text not null,object text not null,valid_from integer not null,valid_to integer,confidence real not null check(confidence >= 0 and confidence <= 1),last_updated integer not null,metadata text,unique(subject,predicate,object,valid_from))`,
-        );
-        db.run(
-            `create table if not exists temporal_edges(id text primary key,source_id text not null,target_id text not null,relation_type text not null,valid_from integer not null,valid_to integer,weight real not null,metadata text,foreign key(source_id) references temporal_facts(id),foreign key(target_id) references temporal_facts(id))`,
-        );
-        db.run(
-            "create index if not exists idx_memories_sector on memories(primary_sector)",
-        );
-        db.run(
-            "create index if not exists idx_memories_segment on memories(segment)",
-        );
-        db.run(
-            "create index if not exists idx_memories_simhash on memories(simhash)",
-        );
-        db.run(
-            "create index if not exists idx_memories_ts on memories(last_seen_at)",
-        );
-        db.run(
-            "create index if not exists idx_memories_user on memories(user_id)",
-        );
-        db.run(
-            "create index if not exists idx_vectors_user on vectors(user_id)",
-        );
-        db.run(
-            "create index if not exists idx_waypoints_src on waypoints(src_id)",
-        );
-        db.run(
-            "create index if not exists idx_waypoints_dst on waypoints(dst_id)",
-        );
-        db.run(
-            "create index if not exists idx_waypoints_user on waypoints(user_id)",
-        );
-        db.run("create index if not exists idx_stats_ts on stats(ts)");
-        db.run("create index if not exists idx_stats_type on stats(type)");
-        db.run(
-            "create index if not exists idx_temporal_subject on temporal_facts(subject)",
-        );
-        db.run(
-            "create index if not exists idx_temporal_predicate on temporal_facts(predicate)",
-        );
-        db.run(
-            "create index if not exists idx_temporal_validity on temporal_facts(valid_from,valid_to)",
-        );
-        db.run(
-            "create index if not exists idx_temporal_composite on temporal_facts(subject,predicate,valid_from,valid_to)",
-        );
-        db.run(
-            "create index if not exists idx_edges_source on temporal_edges(source_id)",
-        );
-        db.run(
-            "create index if not exists idx_edges_target on temporal_edges(target_id)",
-        );
-        db.run(
-            "create index if not exists idx_edges_validity on temporal_edges(valid_from,valid_to)",
-        );
+
+        // Table creation is now handled by the migration system (backend/src/core/migrate.ts)
+        // Migration v1.0.0 creates core tables (memories, vectors, waypoints, embed_logs, temporal_*)
+        // Migration v1.2.0 adds multi-user support (user_id columns, users table, stats table)
+        // Migration v1.3.0 adds dashboard_users table
     });
     memories_table = "memories";
     stats_table = "stats";

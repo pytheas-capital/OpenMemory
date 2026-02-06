@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
+import { signIn } from "@/lib/auth-client";
 import { useSearchParams, useRouter } from "next/navigation";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
@@ -35,22 +35,32 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      const result = await signIn("credentials", {
+      console.log('[Login] Attempting sign-in with email:', data.email);
+      console.log('[Login] Callback URL:', callbackUrl);
+
+      const result = await signIn.email({
         email: data.email,
         password: data.password,
-        redirect: false,
+        callbackURL: callbackUrl,
       });
 
-      if (result?.error) {
-        setError("Invalid email or password");
-      } else if (result?.ok) {
+      console.log('[Login] Sign-in result:', result);
+
+      if (result.error) {
+        console.error('[Login] Sign-in error:', result.error);
+        setError(result.error.message || "Invalid email or password");
+      } else if (result.data) {
         // Successful login - redirect to callback URL
+        console.log('[Login] Sign-in successful, redirecting to:', callbackUrl);
         router.push(callbackUrl);
         router.refresh();
+      } else {
+        console.warn('[Login] Unexpected result structure:', result);
+        setError("An unexpected error occurred. Please try again.");
       }
     } catch (err) {
-      console.error("Login error:", err);
-      setError("An unexpected error occurred. Please try again.");
+      console.error("[Login] Exception during sign-in:", err);
+      setError(`An unexpected error occurred: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsLoading(false);
     }

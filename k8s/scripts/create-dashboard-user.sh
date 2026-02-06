@@ -62,13 +62,46 @@ POSTGRES_DB=$(kubectl get secret openmemory-secrets -n "$NAMESPACE" -o jsonpath=
 # Get schema from environment or use default
 OM_PG_SCHEMA="${OM_PG_SCHEMA:-public}"
 
+# Check if dashboard_users table exists
+info "Checking if dashboard_users table exists..."
+TABLE_EXISTS=$(kubectl exec -n "$NAMESPACE" "$POD_NAME" -- \
+    env PGPASSWORD="$POSTGRES_PASSWORD" \
+    psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+    "SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_schema = '$OM_PG_SCHEMA' AND table_name = 'dashboard_users');" 2>&1)
+
+if [ "$TABLE_EXISTS" != "t" ]; then
+    error "dashboard_users table does not exist in schema '$OM_PG_SCHEMA'"
+    echo ""
+    echo "The table should be created automatically when the backend starts."
+    echo "Please ensure:"
+    echo "  1. The backend has been deployed and started at least once"
+    echo "  2. Check backend logs for migration messages: kubectl logs -n $NAMESPACE -l app=backend | grep MIGRATE"
+    echo ""
+    echo "You can also manually run the migration script:"
+    echo "  kubectl exec -n $NAMESPACE <backend-pod> -- node dist/core/migrate.js"
+    exit 1
+fi
+
+info "Table exists, checking if user already exists..."
+
 # Check if user already exists
-info "Checking if user already exists..."
-EMAIL_ESCAPED=$(escape_sql "$EMAIL")
+# Use PostgreSQL dollar quoting for safe parameter passing
+info "Running query: SELECT COUNT(*) FROM \"$OM_PG_SCHEMA\".\"dashboard_users\" WHERE email = \$\$${EMAIL}\$\$"
+
 USER_EXISTS=$(kubectl exec -n "$NAMESPACE" "$POD_NAME" -- \
     env PGPASSWORD="$POSTGRES_PASSWORD" \
     psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
-    "SELECT COUNT(*) FROM \"$OM_PG_SCHEMA\".\"dashboard_users\" WHERE email = '$EMAIL_ESCAPED';")
+    "SELECT COUNT(*) FROM \"$OM_PG_SCHEMA\".\"dashboard_users\" WHERE email = \$\$${EMAIL}\$\$;" 2>&1)
+
+EXIT_CODE=$?
+info "Query exit code: $EXIT_CODE"
+info "Query result: $USER_EXISTS"
+
+if [ $EXIT_CODE -ne 0 ]; then
+    error "Failed to check if user exists"
+    echo "Output: $USER_EXISTS"
+    exit 1
+fi
 
 if [ "$USER_EXISTS" -gt 0 ]; then
     error "User with email $EMAIL already exists"
@@ -77,34 +110,81 @@ fi
 
 # Generate strong random password (16 chars: alphanumeric + special)
 info "Generating secure password..."
-PASSWORD=$(LC_ALL=C tr -dc 'A-Za-z0-9!@#$%^&*()_+-=' < /dev/urandom | head -c 16)
+# Use a more reliable method for password generation
+PASSWORD=$(openssl rand -base64 16 | tr -d '/+=' | head -c 16)
+if [ -z "$PASSWORD" ]; then
+    error "Failed to generate password"
+    exit 1
+fi
+info "Password generated: ${#PASSWORD} characters"
 
 # Hash password using bcrypt (requires Node.js with bcryptjs)
 info "Hashing password..."
-PASSWORD_HASH=$(node -e "
-const bcrypt = require('bcryptjs');
-console.log(bcrypt.hashSync('$PASSWORD', 10));
-" 2>/dev/null || {
-    error "Failed to hash password. Make sure Node.js and bcryptjs are installed."
-    echo "You can install bcryptjs with: npm install -g bcryptjs"
+
+# Try to find bcryptjs in dashboard node_modules first, then global
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DASHBOARD_DIR="$(cd "$SCRIPT_DIR/../../dashboard" && pwd)"
+
+# Set NODE_PATH to include dashboard node_modules if it exists
+if [ -d "$DASHBOARD_DIR/node_modules" ]; then
+    export NODE_PATH="$DASHBOARD_DIR/node_modules:${NODE_PATH:-}"
+    info "Using bcryptjs from dashboard/node_modules"
+fi
+
+# Test if bcryptjs is available
+if ! node -e "require('bcryptjs')" 2>/dev/null; then
+    error "bcryptjs module not found"
+    echo ""
+    echo "Please install bcryptjs:"
+    echo "  Option 1 (if in repo): cd dashboard && npm install"
+    echo "  Option 2 (global):     npm install -g bcryptjs"
     exit 1
-})
+fi
+
+# Hash the password
+PASSWORD_HASH=$(PASSWORD="$PASSWORD" node -e "
+const bcrypt = require('bcryptjs');
+const password = process.env.PASSWORD;
+if (!password) {
+    console.error('ERROR: Password not provided');
+    process.exit(1);
+}
+try {
+    const hash = bcrypt.hashSync(password, 10);
+    console.log(hash);
+} catch (error) {
+    console.error('ERROR: Failed to hash password:', error.message);
+    process.exit(1);
+}
+" 2>&1)
+
+# Check if password hash was generated successfully
+if [ $? -ne 0 ]; then
+    error "Failed to hash password"
+    echo "$PASSWORD_HASH"
+    exit 1
+fi
+
+if [ -z "$PASSWORD_HASH" ] || [ ${#PASSWORD_HASH} -lt 10 ]; then
+    error "Invalid password hash generated"
+    exit 1
+fi
+
+info "Password hashed successfully"
 
 # Generate timestamps
 TIMESTAMP=$(date +%s)000  # Unix timestamp in milliseconds
 
 # Insert user into database
 info "Creating user in database..."
-NAME_ESCAPED=$(escape_sql "$NAME")
-PASSWORD_HASH_ESCAPED=$(escape_sql "$PASSWORD_HASH")
-ROLE_ESCAPED=$(escape_sql "$ROLE")
+# Use PostgreSQL dollar quoting for safe parameter passing
 kubectl exec -n "$NAMESPACE" "$POD_NAME" -- \
     env PGPASSWORD="$POSTGRES_PASSWORD" \
     psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
     "INSERT INTO \"$OM_PG_SCHEMA\".\"dashboard_users\"
     (email, name, password_hash, role, active, created_at, updated_at)
     VALUES
-    ('$EMAIL_ESCAPED', '$NAME_ESCAPED', '$PASSWORD_HASH_ESCAPED', '$ROLE_ESCAPED', true, $TIMESTAMP, $TIMESTAMP);" > /dev/null
+    (\$\$${EMAIL}\$\$, \$\$${NAME}\$\$, \$\$${PASSWORD_HASH}\$\$, \$\$${ROLE}\$\$, true, $TIMESTAMP, $TIMESTAMP);" > /dev/null
 
 if [ $? -eq 0 ]; then
     success "Dashboard user created successfully!"

@@ -16,6 +16,8 @@ export function getPool(): Pool {
           ? false
           : undefined;
 
+    const schema = process.env.OM_PG_SCHEMA || 'public';
+
     pool = new Pool({
       host: process.env.OM_PG_HOST || 'localhost',
       port: process.env.OM_PG_PORT ? parseInt(process.env.OM_PG_PORT) : 5432,
@@ -26,6 +28,8 @@ export function getPool(): Pool {
       max: 10, // Maximum number of clients in the pool
       idleTimeoutMillis: 30000, // Close idle clients after 30 seconds
       connectionTimeoutMillis: 2000, // Return an error after 2 seconds if connection could not be established
+      // Set search_path to use the correct schema for BetterAuth tables
+      options: `-c search_path=${schema}`,
     });
 
     // Add error handler for the pool

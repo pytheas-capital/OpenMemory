@@ -1,12 +1,12 @@
 "use client";
 
-import { useSession } from "next-auth/react";
+import { useSession } from "@/lib/auth-client";
 import { usePathname } from "next/navigation";
 import Sidebar from "@/components/sidebar";
 import Navbar from "@/components/navbar";
 
 export function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
-  const { status } = useSession();
+  const { data: session, isPending } = useSession();
   const pathname = usePathname();
 
   // Don't show sidebar/navbar on login page
@@ -17,7 +17,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
   }
 
   // Show loading state while checking authentication
-  if (status === "loading") {
+  if (isPending) {
     return (
       <div className="min-h-screen bg-black flex items-center justify-center">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
@@ -26,7 +26,7 @@ export function AuthenticatedLayout({ children }: { children: React.ReactNode })
   }
 
   // For authenticated routes, show full layout
-  if (status === "authenticated") {
+  if (session?.user) {
     return (
       <>
         <Sidebar />

@@ -4,10 +4,11 @@ FROM node:20-slim AS base
 FROM base AS deps
 # Install system dependencies for native modules
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    make \
-    g++ \
-    && rm -rf /var/lib/apt/lists/*
+  python3 \
+  make \
+  g++ \
+  curl \
+  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
